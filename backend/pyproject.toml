@@ -1,0 +1,18 @@
+[project]
+name = "unidraft"
+version = "2.1.0"
+description = "Organizador de seletivas esportivas da UFRPE"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+# O tamanho das linhas fica a cargo do "ruff format".
+ignore = ["E501"]

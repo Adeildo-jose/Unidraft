@@ -1,251 +1,124 @@
-# 📋 Unidraft — Sistema de Seletivas Esportivas
+# 📋 Unidraft — Seletivas Esportivas da UFRPE
 
-> **Um sistema completo para gerenciamento de seletivas esportivas com notificações por e-mail.**
+> Sistema para técnicos das equipes da UFRPE organizarem seletivas e para atletas se inscreverem nelas, com notificações por e-mail.
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python&logoColor=white)
-![Status](https://img.shields.io/badge/Status-Release%202%20-green)
-![License](https://img.shields.io/badge/License-MIT-yellow)
-
----
-
-## 📚 Visão Geral
-
-**Unidraft** é um sistema simples e modular desenvolvido em **Python puro** para:
-
-- ✅ **Cadastro de usuários** (Atletas e Técnicos) com validações robustas
-- ✅ **Seleção de esportes** no perfil do usuário
-- ✅ **Criação e gerenciamento de seletivas** por técnicos
-- ✅ **Inscrição e cancelamento** de atletas em seletivas
-- ✅ **Notificações automáticas por e-mail** via SMTP (Gmail)
-- ✅ **Persistência de dados** em JSON simples e inspecionável
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white)
+![Testes](https://img.shields.io/badge/testes-pytest-green)
+![Lint](https://img.shields.io/badge/lint-ruff-purple)
+![Status](https://img.shields.io/badge/Status-v2.1%20(Fase%200)-orange)
 
 ---
 
-## 🛠️ Arquitetura Técnica
+## 📚 Visão geral
 
-### Bibliotecas Utilizadas
+- **Técnicos** criam seletivas (esporte, modalidade, data e limite de vagas), acompanham os inscritos e podem cancelar uma seletiva, avisando todos os inscritos.
+- **Atletas** veem as seletivas futuras do seu esporte e modalidade, se inscrevem e cancelam a inscrição, e o técnico é avisado por e-mail.
+- Cadastro restrito a e-mails institucionais (`@ufrpe.br`), com senha forte guardada como hash **bcrypt**.
 
-| Biblioteca | Tipo | Função | Justificativa |
-|-----------|------|--------|---------------|
-| `json` | stdlib | Leitura/escrita de dados | Persistência leve sem dependências externas; ideal para protótipos |
-| `os` | stdlib | Verificação de arquivos | Gerenciar existência e caminhos de arquivos de dados |
-| `re` | stdlib | Validação (email, senha) | Padrões regex para validar formato de email (UFRPE) e força de senha |
-| `smtplib` | stdlib | Envio SMTP | Integração com Gmail para notificações automatizadas |
-| `email.message` | stdlib | Composição de mensagens | Criar e-mails estruturados conforme RFC 5322 |
-
-**Total de dependências externas (pip):** **0 (zero)**
-> Projeto usa apenas a biblioteca padrão do Python — sem necessidade de `requirements.txt`.
+Hoje o projeto roda como aplicação de terminal com dados em JSON. Ele está sendo evoluído para uma aplicação web (veja o [roadmap](#-roadmap)).
 
 ---
 
-## 🚀 Como Executar
+## 🚀 Como executar
 
-### Requisitos
+Requisitos: **Python 3.11+**.
 
-- **Python 3.8+** instalado
-- Terminal ou PowerShell (Windows/Linux/macOS)
-
-### Instalação e Execução
-
-```powershell
-
-cd c:\Users\adeil\Desktop\Estudos\Unidraft\Unidraft-master
-
-python main.py
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate    |    Linux/macOS: source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m unidraft
 ```
 
-**Primeira execução:**
-- Os arquivos `usuarios.json` e `seletivas.json` serão criados automaticamente
-- Preencha cadastro com dados válidos:
-  - Email: `nome.sobrenome@ufrpe.br`
-  - Senha: mín. 6 caracteres, 1 maiúscula, 1 número, 1 especial
+Os dados ficam em `backend/data/` (criada automaticamente e fora do Git).
 
----
+### E-mail (opcional)
 
-## 📦 Organização dos Módulos
+Sem configuração o sistema funciona normalmente, apenas sem enviar notificações. Para ativar:
 
-```
-Unidraft-master/
-├── main.py                 # Ponto de entrada da aplicação
-├── interface.py            # Utilidades de UI (limpeza, pausas)
-├── usuario.py              # Modelo Usuario + GerenciadorUsuarios
-├── cadastro.py             # Fluxo de registro com ValidadorDados
-├── autenticacao.py         # Fluxo de login/autenticação
-├── seletivasatleta.py      # Lógica principal: MenuTreinador, MenuAtleta
-├── email_utils.py          # Funções de notificação por e-mail (novo!)
-├── esportes.py             # Gerenciamento de modalidades
-├── seletivas.json          # Persistência de seletivas
-└── usuarios.json           # Persistência de usuários
-```
+1. Copie `backend/.env.example` para `backend/.env`.
+2. Preencha `UNIDRAFT_SMTP_USUARIO` e `UNIDRAFT_SMTP_SENHA`. No Gmail, use uma [senha de app](https://myaccount.google.com/apppasswords).
 
-### Detalhamento dos Módulos Principais
+> O arquivo `.env` está no `.gitignore`: **credenciais nunca vão para o repositório.**
 
-#### `seletivasatleta.py` — Núcleo do Sistema
-- **`GerenciadorSeletivas`:** CRUD de seletivas persistidas em JSON
-- **`MenuTreinador`:** 
-  - Criar seletivas
-  - Visualizar inscritos
-  - **Cancelar seletivas** (notifica inscritos)
-- **`MenuAtleta`:**
-  - Ver seletivas disponíveis
-  - Inscrever-se (recebe confirmação por e-mail ao técnico)
-  - Cancelar inscrição (notifica técnico)
+### Testes e qualidade
 
-#### `email_utils.py` — Notificações Automáticas (Nova funcionalidade!)
-```python
-send_registration_email(treinador_email, atleta_email, seletiva)
-send_cancellation_email(treinador_email, atleta_email, seletiva)
-send_seletiva_canceled_email(lista_inscritos, seletiva)
-```
-- Usa **SMTP_SSL** porta 465 (Gmail)
-- Credenciais: `unidraft2026@gmail.com` com senha de app
-
-#### `cadastro.py` — Validação Robusta
-- **`ValidadorDados`:**
-  - Email: padrão UFRPE (`nome.sobrenome@ufrpe.br`)
-  - Senha: mín 6 car., 1 maiúscula, 1 número, 1 especial ✨
-  - Nome: 3–100 caracteres, apenas letras
-
----
-
-## 💡 Funcionalidades de Inovação
-
-### 1️⃣ Notificações por E-mail Integradas
-- Automação entre técnicos e atletas **sem serviços pagos** (apenas Gmail)
-- Notificações em tempo real ao:
-  - Atleta se inscrever em uma seletiva
-  - Atleta cancelar inscrição
-  - Técnico cancelar uma seletiva (avisa todos inscritos)
-
-### 2️⃣ Persistência JSON Simples
-- Dados salvos em JSON legível → fácil debug e testes manuais
-- IDs incrementais automáticos para rastreabilidade
-
-### 3️⃣ Validação de Senha Forte
-- Requisitos: maiúscula + número + caractere especial (mín. 6 car.)
-- Previne senhas fracas e ataques simples
-
----
-
-## 📅 Releases — Histórico de Evolução
-
-### Release 1 — v1.0 (Início)
-- ✅ CRUD completo de usuários
-- ✅ Escolha de esporte/modalidade no perfil
-- ✅ Persistência em `usuarios.json`
-
-### Release 2 — v2.0 (Atual)
-- ✅ Criação e visualização de seletivas
-- ✅ Inscrição e cancelamento de inscrições
-- ✅ Interface CLI limpa e intuitiva
-- ✅ **Integração SMTP:** envio automático de e-mails
-- ✅ Cancelamento de seletivas pelo técnico
-- ✅ Validação de senha forte (maiúscula, número, especial)
-
-### Release 3 — v3.0 (Planejado)
-- 🎯 Atualização visual da interface (possível refactor para `curses` ou web)
-- 🎯 Resultado/classificação de seletivas
-- 🎯 **Tabela de rankings** mostrando classificação de cada atleta por modalidade
-
----
-
-## ⚙️ Configuração para Envio de E-mail
-
-### Pré-requisito: Conta Gmail com Senha de App
-
-1. **Ativar 2FA** na conta Google
-2. **Gerar Senha de App:**
-   - Ir para: `https://myaccount.google.com/apppasswords`
-   - Selecionar "Mail" e "Windows Computer"
-   - Copiar a senha gerada
-
-3. **Atualizar credenciais em `email_utils.py`:**
-   ```python
-   SENDER_EMAIL = "seu.email@gmail.com"
-   SENDER_PASSWORD = "xxxx xxxx xxxx xxxx" 
-   ```
-
-**Alternativa (Recomendada em Produção):**
-Usar variáveis de ambiente — veja seção **Segurança**.
-
-
-## 🔒 Segurança & Observações
-
-⚠️ **Prototipo — Não use em produção sem:**
-
-1. **Mover credenciais para variáveis de ambiente:**
-   ```python
-   import os
-   SENDER_EMAIL = os.getenv("UNIDRAFT_EMAIL")
-   SENDER_PASSWORD = os.getenv("UNIDRAFT_PASSWORD")
-   ```
-
-2. **Hash de senhas:** Atualmente armazenadas em texto plano em JSON
-   - Implementar: `bcrypt` ou `argon2` em produção
-
-3. **Banco de dados:** Migrar JSON para SQLite/PostgreSQL
-   - Permite consultas complexas (ranking, filtros)
-   - Melhor performance com muitos registros
-
-4. **Logging e monitoramento:** Adicionar `logging` estruturado
-   - Rastrear tentativas de login/e-mail
-   - Auditoria de ações de técnicos
-
----
-
-## 🧪 Testando E-mail (Local)
-
-```powershell
-# 1. Executar a aplicação
-python main.py
-
-# 2. Crie uma conta (Técnico) com email de teste
-# Exemplo: joao.silva@ufrpe.br
-
-# 3. Crie uma seletiva (ID 1, Futebol, data 15/06/2026)
-
-# 4. Em outra sessão/usuário, crie conta (Atleta)
-# Exemplo: maria.oliveira@ufrpe.br
-
-# 5. Inscreva-se na seletiva do técnico
-# → Verifique se joao.silva@ufrpe.br recebeu e-mail ✉️
-
-# 6. Cancele a inscrição
-# → Novo e-mail de cancelamento ✉️
+```bash
+cd backend
+pytest          # 82 testes: regras de negócio, validações, persistência e e-mail
+ruff check .    # lint
+ruff format .   # formatação
 ```
 
 ---
 
-## 📖 Referências de Código
+## 🛠️ Arquitetura
 
-| Arquivo | Descrição | Ver |
-|---------|-----------|-----|
-| `seletivasatleta.py` | Lógica principal (CRUD + menus) | [Abrir](Unidraft-master/seletivasatleta.py) |
-| `email_utils.py` | Notificações por e-mail | [Abrir](Unidraft-master/email_utils.py) |
-| `cadastro.py` | Validação e cadastro de usuários | [Abrir](Unidraft-master/cadastro.py) |
-| `usuario.py` | Modelo de dados e persistência | [Abrir](Unidraft-master/usuario.py) |
+O código é separado em camadas. As **regras de negócio não dependem da interface**: a CLI atual e a API web planejada usam os mesmos serviços.
+
+```
+backend/
+├── unidraft/
+│   ├── modelos.py         # Entidades: Usuario, Seletiva, enums de função/modalidade/status
+│   ├── validacao.py       # Validação e normalização de nome, e-mail, senha, data e limite
+│   ├── erros.py           # Exceções de domínio (validação, permissão, regra de negócio…)
+│   ├── seguranca.py       # Hash de senhas com bcrypt
+│   ├── esportes.py        # Catálogo de esportes
+│   ├── repositorios.py    # Persistência em JSON com gravação atômica
+│   ├── notificacoes.py    # Envio de e-mail via SMTP (ou notificador nulo)
+│   ├── mensagens.py       # Textos dos e-mails
+│   ├── config.py          # Configuração via variáveis de ambiente / .env
+│   ├── aplicacao.py       # Monta os serviços com suas dependências
+│   ├── servicos/
+│   │   ├── contas.py      # Cadastro, login, perfil, troca de senha, exclusão de conta
+│   │   └── seletivas.py   # Criar/cancelar seletivas, inscrever/cancelar inscrição
+│   └── cli/               # Interface de terminal (só entrada e saída)
+└── tests/                 # pytest com relógio fixo, pastas temporárias e e-mail falso
+```
+
+**Decisões de projeto**
+
+- **Injeção de dependências:** os serviços recebem repositórios, notificador, relógio e hasher. Por isso os testes não tocam em arquivos reais nem enviam e-mails, e "o tempo" pode ser avançado.
+- **Erros de domínio tipados** (`ErroValidacao`, `ErroPermissao`, `ErroRegraNegocio`…): a CLI mostra a mensagem, e a API vai traduzir cada tipo para um status HTTP.
+- **Gravação atômica:** cada arquivo JSON é escrito num temporário e trocado de uma vez, então uma falha nunca corrompe os dados.
+- **Seletivas nunca são apagadas**, só canceladas: o histórico se mantém e os IDs nunca se repetem.
+
+### Regras de negócio
+
+| Regra | |
+|---|---|
+| Só técnicos com esporte marcado criam seletivas, sempre com data futura | ✅ |
+| Atleta só vê e só se inscreve em seletivas futuras e abertas do seu esporte e modalidade (ou mistas) | ✅ |
+| Sem inscrição duplicada nem acima do limite de vagas | ✅ |
+| Só o técnico dono cancela a seletiva, e todos os inscritos são avisados | ✅ |
+| E-mails não diferenciam maiúsculas/minúsculas (cadastro e login) | ✅ |
+| Login com mensagem genérica e tempo constante (não revela quais e-mails existem) | ✅ |
+| Trocar a senha ou excluir a conta exige a senha atual | ✅ |
+| Excluir a conta desfaz as inscrições (atleta) ou cancela as seletivas futuras (técnico) | ✅ |
 
 ---
 
-## 🚀 Próximos Passos (Roadmap)
+## 🗺️ Roadmap
 
-| Prioridade | Tarefa | Release |
-|------------|--------|---------|
-| 🔴 Alto | Migrar para SQLite | v3.0 |
-| 🔴 Alto | Hash de senhas (bcrypt) | v3.0 |
-| 🟡 Médio | Variáveis de ambiente para credenciais | v2.1 |
-| 🟡 Médio | Testes automatizados | v2.1 |
-| 🟢 Baixo | Interface web (Flask/FastAPI) | v4.0 |
-| 🟢 Baixo | Relatório de classificações em PDF | v3.0 |
-
----
-
-## 📧 Contato & Suporte
-
-Dúvidas ou sugestões? Abra uma issue no repositório ou contacte a equipe de desenvolvimento.
+| Fase | Conteúdo | Status |
+|---|---|---|
+| **0 — Base** | Segurança (hash, `.env`), correções, arquitetura em camadas, testes, lint | ✅ |
+| **1 — API** | FastAPI, PostgreSQL + SQLAlchemy + Alembic, autenticação JWT, permissões por papel | ⏳ |
+| **2 — Funcionalidades** | Seletiva completa (local, prazo, requisitos), avaliação e resultado, lista de espera, perfil de atleta, admin da coordenação, confirmação de e-mail | ⏳ |
+| **3 — Frontend** | React + TypeScript + Tailwind: landing page, painéis de atleta e de técnico | ⏳ |
+| **4 — Vitrine** | Docker Compose, CI no GitHub Actions, deploy e demo pública | ⏳ |
 
 ---
 
-**Última atualização:** Junho 2026  
-**Versão:** 2.0 (Release 2)  
+## 📅 Histórico de versões
 
+- **v2.1 (Fase 0):** reestruturação em camadas; senhas com bcrypt; credenciais via `.env`; datas reais; modalidade na seletiva; correção do envio de e-mail para vários destinatários; e-mails sem diferenciar maiúsculas; exclusão de conta sem dados órfãos; 82 testes automatizados.
+- **v2.0:** criação, inscrição e cancelamento de seletivas; notificações por e-mail via SMTP.
+- **v1.0:** cadastro de usuários, escolha de esporte e modalidade, persistência em JSON.
+
+---
+
+## 📄 Licença
+
+MIT
