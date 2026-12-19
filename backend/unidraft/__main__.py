@@ -3,6 +3,7 @@
     python -m unidraft migrar              # aplica as migrações do banco
     python -m unidraft criar-coordenacao   # cria uma conta da coordenação de esportes
     python -m unidraft enviar-lembretes    # e-mails de véspera (para agendar no cron)
+    python -m unidraft exportar-openapi    # contrato da API, usado para gerar os tipos do frontend
 
 O uso do sistema em si (atletas e técnicos) é pela API e pelo site.
 """
@@ -11,10 +12,13 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import os
 import secrets
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import replace
+from pathlib import Path
 
 from unidraft.aplicacao import Servicos, montar_servicos
 from unidraft.config import Config, carregar_config
@@ -67,6 +71,22 @@ def enviar_lembretes(config: Config, _args: argparse.Namespace) -> int:
     return 0
 
 
+def exportar_openapi(config: Config, args: argparse.Namespace) -> int:
+    # Importado aqui para os outros comandos não carregarem o FastAPI à toa.
+    from unidraft.api.app import criar_app
+
+    # Banco em memória e segredo descartável: o contrato não depende de nenhum dos dois.
+    engine = criar_engine("sqlite://")
+    try:
+        app = criar_app(replace(config, jwt_segredo="exportacao"), engine=engine)
+        contrato = json.dumps(app.openapi(), ensure_ascii=False, indent=2) + "\n"
+    finally:
+        engine.dispose()
+    args.arquivo.write_text(contrato, encoding="utf-8")
+    print(f"Contrato da API salvo em {args.arquivo}.")
+    return 0
+
+
 def criar_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m unidraft", description=__doc__.splitlines()[0])
     comandos = parser.add_subparsers(dest="comando", required=True, metavar="comando")
@@ -87,6 +107,20 @@ def criar_parser() -> argparse.ArgumentParser:
         help="envia o lembrete das seletivas das próximas 24 horas",
         description="Cada seletiva recebe um único lembrete. Agende a cada hora (cron).",
     ).set_defaults(funcao=enviar_lembretes)
+
+    openapi = comandos.add_parser(
+        "exportar-openapi",
+        help="salva o contrato OpenAPI da API",
+        description="Depois, no frontend, `npm run tipos` gera os tipos TypeScript a partir dele.",
+    )
+    openapi.add_argument(
+        "arquivo",
+        nargs="?",
+        type=Path,
+        default=Path("../frontend/openapi.json"),
+        help="destino (padrão: ../frontend/openapi.json)",
+    )
+    openapi.set_defaults(funcao=exportar_openapi)
     return parser
 
 

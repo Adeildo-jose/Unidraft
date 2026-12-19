@@ -5,8 +5,11 @@
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-API%20REST-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-SQLAlchemy%202-336791?logo=postgresql&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-179%20pytest-green)
-![Status](https://img.shields.io/badge/Status-v4.0%20(Fase%202)-orange)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-estrito-3178C6?logo=typescript&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind%20CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)
+![Testes](https://img.shields.io/badge/testes-180%20pytest%20%2B%2040%20vitest-green)
+![Status](https://img.shields.io/badge/Status-v5.0%20(Fase%203)-orange)
 
 ---
 
@@ -26,7 +29,16 @@ Também tem:
 - **Vitrine pública** de seletivas abertas, com busca e filtros, sem login.
 - Cadastro só com e-mail institucional (`@ufrpe.br`), **confirmação de e-mail** e **recuperação de senha** por link.
 
-O backend é uma **API REST em FastAPI** com PostgreSQL. O frontend em React é a próxima fase (veja o [roadmap](#️-roadmap)).
+O backend é uma **API REST em FastAPI** com PostgreSQL. O site é feito em **React + TypeScript + Tailwind**:
+
+- **Página inicial** com as próximas seletivas de verdade, como uma súmula ao lado de uma quadra desenhada.
+- **Vitrine** com busca e filtros que ficam na URL (dá para compartilhar o link de uma busca).
+- **Painel do atleta:** próximas seletivas, posição na lista de espera, seletivas abertas no seu esporte e histórico com notas e resultado.
+- **Painel do técnico:** seletivas separadas em "para avaliar", "próximas" e "encerradas"; formulário de seletiva com critérios; lista de inscritos com o perfil esportivo; ficha de avaliação com média ao vivo; ranking; planilha; publicação do resultado.
+- **Painel da coordenação:** placar de indicadores, inscrições por esporte e aprovação de técnicos.
+- Cadastro com as regras de senha conferidas enquanto se digita, confirmação de e-mail, recuperação de senha e edição ou exclusão da conta.
+
+Funciona no celular, pode ser usado só pelo teclado e respeita quem prefere menos animação.
 
 ---
 
@@ -50,6 +62,29 @@ uvicorn unidraft.api.app:criar_app --factory --reload
 
 Abra **http://localhost:8000/docs**: a documentação interativa (Swagger) permite testar todas as rotas. Clique em **Authorize** e entre com e-mail (campo *username*) e senha.
 
+### Site (frontend)
+
+Requisito: **Node.js 20.19+ ou 22.12+**. Com a API rodando na porta 8000, em outro terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Abra **http://localhost:5173**. Em desenvolvimento, o Vite repassa as chamadas de `/api` para `http://localhost:8000` (troque com a variável `UNIDRAFT_API`). Num deploy, `VITE_API_URL` aponta o site para a API.
+
+Os links dos e-mails (confirmação e nova senha) apontam para `UNIDRAFT_URL_FRONTEND`, que por padrão já é `http://localhost:5173`.
+
+Os tipos TypeScript da API são gerados a partir do contrato OpenAPI. Depois de mudar a API:
+
+```bash
+cd backend && python -m unidraft exportar-openapi    # grava frontend/openapi.json
+cd ../frontend && npm run tipos                      # gera src/api/esquema.d.ts
+```
+
+Se uma rota mudar de formato, o `tsc` aponta cada tela que precisa ser ajustada.
+
 Sem `UNIDRAFT_DATABASE_URL` no `.env`, o banco é um SQLite em `backend/data/`. Para usar **PostgreSQL**:
 
 ```bash
@@ -65,6 +100,7 @@ e no `backend/.env`: `UNIDRAFT_DATABASE_URL=postgresql+psycopg://unidraft:unidra
 | `python -m unidraft migrar` | Aplica as migrações do banco (o mesmo que `alembic upgrade head`) |
 | `python -m unidraft criar-coordenacao --nome … --email …` | Cria uma conta da coordenação (a senha é pedida no terminal ou lida de `UNIDRAFT_SENHA_COORDENACAO`) |
 | `python -m unidraft enviar-lembretes` | Envia o lembrete das seletivas das próximas 24 h. Cada seletiva recebe um só; agende de hora em hora (cron) |
+| `python -m unidraft exportar-openapi [arquivo]` | Salva o contrato da API (padrão: `frontend/openapi.json`) sem abrir o banco |
 
 ### E-mail (opcional)
 
@@ -141,6 +177,10 @@ O atleta só vê notas e resultado depois da publicação.
 
 ```
                       ┌────────────────────┐
+                      │  Site React (SPA)  │   ← telas, cache das consultas, sessão
+                      └─────────┬──────────┘
+                                │ HTTP + JSON, tipos gerados do OpenAPI
+                      ┌─────────▼──────────┐
                       │    API FastAPI     │   ← só entrada e saída (HTTP, esquemas Pydantic)
                       └─────────┬──────────┘
                       ┌─────────▼──────────┐
@@ -168,7 +208,16 @@ backend/
 │   ├── notificacoes.py    # e-mail SMTP
 │   └── __main__.py        # comandos de administração
 ├── alembic/               # migrações do banco
-└── tests/                 # 179 testes
+└── tests/                 # 180 testes
+
+frontend/
+├── src/
+│   ├── api/               # cliente tipado (openapi-fetch), consultas (TanStack Query), tipos gerados
+│   ├── sessao/            # login, token e expiração
+│   ├── componentes/       # botões, campos, avisos, medidor de vagas, quadra, moldura das páginas
+│   ├── paginas/           # início, vitrine, detalhe, acesso, perfil e painéis por papel
+│   └── util/              # datas no fuso de Recife, regras de senha, rótulos
+└── openapi.json           # contrato exportado da API
 ```
 
 **Decisões de projeto**
@@ -183,14 +232,32 @@ backend/
 - **Injeção de dependências:** relógio, notificador, hasher e banco são trocáveis, então os testes controlam "o tempo" (prazo, véspera, expiração de links) e não enviam e-mails.
 - **Segurança:** bcrypt, login com mensagem e tempo constantes, rotas de recuperação que não revelam quais e-mails existem, IDs nunca reaproveitados e entrada da API com campos extras recusados.
 
+**No frontend**
+
+- **Contrato único entre as pontas:** os tipos vêm do OpenAPI da própria API, então uma rota renomeada ou um campo novo vira erro de compilação, e não um bug em produção.
+- **Estado do servidor no TanStack Query:** cada dado tem uma chave, e cada ação invalida só o que mudou (inscrever-se atualiza a vaga na vitrine, no detalhe e no painel). Erros chegam às telas já como `ErroApi`, com a mensagem da API.
+- **Sessão que se encerra sozinha:** o site sai quando o token expira ou quando a API o recusa (por exemplo, depois de trocar a senha em outro aparelho).
+- **Validação antes de enviar, com as mesmas regras da API:** a senha e o e-mail institucional são conferidos no navegador, mas a API continua sendo quem decide.
+- **Redirecionamento seguro:** depois do login, o site só volta para endereços internos (`?volta=//outro-site` é ignorado).
+- **Telas carregadas sob demanda:** quem só visita a vitrine não baixa os painéis nem os formulários.
+- **Datas sempre no horário de Recife,** onde as seletivas acontecem, mesmo para quem abre o site de outro fuso.
+- **Acessibilidade:** navegação por teclado com foco visível, link para pular ao conteúdo, rótulos ligados aos campos e às mensagens de erro, medidor de vagas anunciado por leitores de tela e animação desligada para quem prefere menos movimento.
+
 ---
 
 ## 🧪 Testes e qualidade
 
 ```bash
 cd backend
-pytest              # 179 testes (SQLite em memória)
+pytest              # 180 testes (SQLite em memória)
 ruff check . && ruff format --check .
+```
+
+```bash
+cd frontend
+npm test            # 40 testes (Vitest + Testing Library)
+npm run lint        # ESLint
+npm run build       # checagem de tipos do TypeScript e build de produção
 ```
 
 Para rodar no PostgreSQL, inclusive o teste de concorrência:
@@ -206,7 +273,8 @@ Cobertura:
 - migrações: geram exatamente o esquema dos modelos e preservam os dados antigos;
 - tokens e e-mail;
 - comandos de administração;
-- testes de ponta a ponta da API, com requisições HTTP.
+- testes de ponta a ponta da API, com requisições HTTP;
+- no frontend: datas e prazos no fuso de Recife, regras de senha iguais às da API, mensagens de erro, redirecionamento seguro, componentes e o fluxo de login com a API simulada.
 
 ---
 
@@ -217,13 +285,14 @@ Cobertura:
 | **0 — Base** | Segurança (hash, `.env`), correções, arquitetura em camadas, testes, lint | ✅ |
 | **1 — API** | FastAPI, PostgreSQL + SQLAlchemy + Alembic, autenticação JWT, permissões por papel | ✅ |
 | **2 — Funcionalidades** | Seletiva completa (local, prazo, requisitos, critérios), lista de espera, avaliação e resultado, ranking, CSV, lembretes, perfil de atleta, coordenação, confirmação de e-mail e recuperação de senha | ✅ |
-| **3 — Frontend** | React + TypeScript + Tailwind: landing page, painéis de atleta, técnico e coordenação | ⏳ |
+| **3 — Frontend** | React + TypeScript + Tailwind: landing page, vitrine, painéis de atleta, técnico e coordenação | ✅ |
 | **4 — Vitrine** | Docker da aplicação, CI no GitHub Actions, deploy e demo pública | ⏳ |
 
 ---
 
 ## 📅 Histórico de versões
 
+- **v5.0 (Fase 3):** site em React + TypeScript + Tailwind com página inicial, vitrine com filtros, detalhe da seletiva com inscrição e lista de espera, painéis de atleta, técnico e coordenação, ficha de avaliação com ranking, cadastro, confirmação de e-mail, recuperação de senha e perfil; tipos gerados do contrato OpenAPI; comando `exportar-openapi`; testes com Vitest.
 - **v4.0 (Fase 2):** ciclo completo da seletiva (prazo, lista de espera com promoção automática, avaliação por critérios, ranking, publicação do resultado); exportação CSV; lembretes de véspera; perfil esportivo do atleta; coordenação com aprovação de técnicos e painel de indicadores; confirmação de e-mail e recuperação de senha; comandos de administração. A CLI interativa foi aposentada (continua no histórico, na v3.0).
 - **v3.0 (Fase 1):** API REST em FastAPI com documentação Swagger; PostgreSQL/SQLite com SQLAlchemy 2 e migrações Alembic; login JWT; permissões por papel; vitrine pública; e-mails em segundo plano; datas com fuso horário; proteção contra inscrições simultâneas.
 - **v2.1 (Fase 0):** arquitetura em camadas; senhas com bcrypt; credenciais via `.env`; datas reais; modalidade na seletiva; correção do envio de e-mail para vários destinatários; exclusão de conta sem dados órfãos; testes automatizados.

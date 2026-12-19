@@ -1,6 +1,6 @@
 [project]
 name = "unidraft"
-version = "4.0.0"
+version = "5.0.0"
 description = "Organizador de seletivas esportivas da UFRPE"
 requires-python = ">=3.11"
 

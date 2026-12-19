@@ -1,0 +1,3278 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Unidraft API",
+    "description": "\nAPI do **Unidraft**, o organizador de seletivas esportivas da UFRPE.\n\n* **Atletas** encontram seletivas do seu esporte e modalidade, se inscrevem (ou entram\n  na lista de espera) e recebem o resultado.\n* **Técnicos** aprovados criam seletivas, avaliam os atletas por critério e publicam o\n  resultado.\n* **Coordenação** aprova técnicos e acompanha os indicadores.\n\nPara testar as rotas protegidas aqui mesmo: cadastre-se em `POST /auth/cadastro`,\nclique em **Authorize** e entre com seu e-mail (no campo *username*) e senha.\n",
+    "version": "5.0.0"
+  },
+  "paths": {
+    "/auth/cadastro": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Criar conta",
+        "description": "Cria uma conta com e-mail institucional (@ufrpe.br).\n\nSe a confirmação de e-mail estiver ativa, um link é enviado e o login só funciona\ndepois da confirmação. Contas de técnico ficam pendentes até a coordenação aprovar.",
+        "operationId": "cadastrar_auth_cadastro_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadastroEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSaida"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "E-mail já cadastrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Entrar (obter token)",
+        "description": "Troca e-mail (campo `username`) e senha por um token de acesso.\n\nUse o token no cabeçalho `Authorization: Bearer <token>`.",
+        "operationId": "login_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_login_auth_login_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credenciais incorretas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "E-mail ainda não confirmado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/confirmar-email": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Confirmar e-mail",
+        "description": "Confirma o e-mail com o token do link enviado no cadastro.",
+        "operationId": "confirmar_email_auth_confirmar_email_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSaida"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/reenviar-confirmacao": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Reenviar confirmação",
+        "description": "Reenvia o link de confirmação. Responde igual mesmo se o e-mail não existir.",
+        "operationId": "reenviar_confirmacao_auth_reenviar_confirmacao_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/recuperar-senha": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Esqueci minha senha",
+        "description": "Envia um link para criar uma nova senha (válido por 30 minutos, uma vez).\n\nResponde igual mesmo se o e-mail não existir, para não revelar quem tem conta.",
+        "operationId": "recuperar_senha_auth_recuperar_senha_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/redefinir-senha": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Criar nova senha",
+        "description": "Define a nova senha com o token do link. As sessões abertas são encerradas.",
+        "operationId": "redefinir_senha_auth_redefinir_senha_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedefinirSenhaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Ver meu perfil",
+        "operationId": "ver_perfil_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSaida"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Atualizar meu perfil",
+        "description": "Atualiza os campos enviados. Para limpar período ou altura, envie `null`.",
+        "operationId": "atualizar_perfil_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AtualizarPerfilEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSaida"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/me/senha": {
+      "put": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Alterar senha",
+        "description": "Troca a senha (exige a atual). As outras sessões abertas são encerradas.",
+        "operationId": "alterar_senha_me_senha_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlterarSenhaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/me/exclusao": {
+      "post": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Excluir minha conta",
+        "description": "Exclui a conta (exige a senha).\n\nAtleta: sai das seletivas futuras, e o primeiro da lista de espera assume a vaga.\nTécnico: as seletivas futuras dele são canceladas e os inscritos são avisados.",
+        "operationId": "excluir_conta_me_exclusao_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmarSenhaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/me/seletivas": {
+      "get": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Minhas seletivas (técnico)",
+        "description": "Todas as seletivas que o técnico criou, inclusive finalizadas e canceladas.",
+        "operationId": "minhas_seletivas_me_seletivas_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SeletivaSaida"
+                  },
+                  "type": "array",
+                  "title": "Response Minhas Seletivas Me Seletivas Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/me/inscricoes": {
+      "get": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Minhas inscrições (atleta)",
+        "description": "Todas as seletivas em que o atleta se inscreveu, com status e resultado publicado.",
+        "operationId": "minhas_inscricoes_me_inscricoes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SeletivaAtletaSaida"
+                  },
+                  "type": "array",
+                  "title": "Response Minhas Inscricoes Me Inscricoes Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/me/seletivas-disponiveis": {
+      "get": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Seletivas para mim (atleta)",
+        "description": "Seletivas futuras do esporte e da modalidade do atleta.",
+        "operationId": "seletivas_disponiveis_me_seletivas_disponiveis_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SeletivaAtletaSaida"
+                  },
+                  "type": "array",
+                  "title": "Response Seletivas Disponiveis Me Seletivas Disponiveis Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/seletivas": {
+      "get": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Listar seletivas abertas",
+        "description": "Seletivas futuras e não canceladas, por data. Pública: não exige login.\n\n`busca` procura no título, na descrição e no local; `de` e `ate` filtram a data.",
+        "operationId": "listar_abertas_seletivas_get",
+        "parameters": [
+          {
+            "name": "esporte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Esporte"
+            }
+          },
+          {
+            "name": "modalidade",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModalidadeSeletiva"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Modalidade"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "De"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ate"
+            }
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Busca"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SeletivaSaida"
+                  },
+                  "title": "Response Listar Abertas Seletivas Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Criar seletiva",
+        "description": "Técnico aprovado: cria uma seletiva do esporte marcado no seu perfil.",
+        "operationId": "criar_seletivas_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeletivaEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeletivaSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seletivas/{id_seletiva}": {
+      "get": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Detalhar seletiva",
+        "description": "Detalhes de uma seletiva. Pública: não exige login.",
+        "operationId": "detalhar_seletivas__id_seletiva__get",
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeletivaSaida"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Editar seletiva",
+        "description": "Técnico dono: altera uma seletiva futura.\n\nAumentar o limite promove atletas da lista de espera. Mudar data ou local avisa\nos inscritos por e-mail.",
+        "operationId": "editar_seletivas__id_seletiva__patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeletivaAtualizacao"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeletivaSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seletivas/{id_seletiva}/cancelamento": {
+      "post": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Cancelar seletiva",
+        "description": "Técnico dono: cancela a seletiva e avisa todos os inscritos por e-mail.",
+        "operationId": "cancelar_seletivas__id_seletiva__cancelamento_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeletivaSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seletivas/{id_seletiva}/inscricoes": {
+      "get": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Listar inscrições",
+        "description": "Técnico dono: confirmadas e lista de espera, com o perfil de cada atleta.",
+        "operationId": "listar_inscricoes_seletivas__id_seletiva__inscricoes_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InscricaoTecnicoSaida"
+                  },
+                  "title": "Response Listar Inscricoes Seletivas  Id Seletiva  Inscricoes Get"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seletivas/{id_seletiva}/inscricoes.csv": {
+      "get": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Exportar inscrições (CSV)",
+        "description": "Técnico dono: planilha com inscrições, perfis e avaliações (abre no Excel).",
+        "operationId": "exportar_inscricoes_seletivas__id_seletiva__inscricoes_csv_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Planilha CSV",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seletivas/{id_seletiva}/inscricoes/{id_inscricao}/avaliacao": {
+      "put": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Avaliar atleta",
+        "description": "Técnico dono, a partir do horário da seletiva: registra presença, notas e resultado.\n\nPode ser refeita quantas vezes quiser até o resultado ser publicado.",
+        "operationId": "avaliar_seletivas__id_seletiva__inscricoes__id_inscricao__avaliacao_put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          },
+          {
+            "name": "id_inscricao",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Inscricao"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvaliacaoEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvaliacaoSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seletivas/{id_seletiva}/ranking": {
+      "get": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Ranking da seletiva",
+        "description": "Técnico dono: confirmados por média, do maior para o menor.",
+        "operationId": "ranking_seletivas__id_seletiva__ranking_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PosicaoRanking"
+                  },
+                  "title": "Response Ranking Seletivas  Id Seletiva  Ranking Get"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seletivas/{id_seletiva}/resultado": {
+      "post": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Publicar resultado",
+        "description": "Técnico dono: finaliza a seletiva e envia o resultado a cada atleta por e-mail.\n\nTodos os confirmados precisam estar avaliados.",
+        "operationId": "publicar_resultado_seletivas__id_seletiva__resultado_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeletivaSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seletivas/{id_seletiva}/inscricao": {
+      "post": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Inscrever-se",
+        "description": "Atleta: inscreve-se. Se a seletiva estiver lotada, entra na lista de espera.",
+        "operationId": "inscrever_seletivas__id_seletiva__inscricao_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeletivaAtletaSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Seletivas"
+        ],
+        "summary": "Cancelar inscrição",
+        "description": "Atleta: cancela a inscrição. O primeiro da lista de espera assume a vaga.",
+        "operationId": "cancelar_inscricao_seletivas__id_seletiva__inscricao_delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_seletiva",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Seletiva"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeletivaAtletaSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Regra de negócio violada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coordenacao/tecnicos": {
+      "get": {
+        "tags": [
+          "Coordenação"
+        ],
+        "summary": "Listar técnicos",
+        "description": "Técnicos cadastrados; use `status=pendente` para ver quem aguarda aprovação.",
+        "operationId": "listar_tecnicos_coordenacao_tecnicos_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StatusConta"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UsuarioSaida"
+                  },
+                  "title": "Response Listar Tecnicos Coordenacao Tecnicos Get"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Apenas a coordenação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coordenacao/tecnicos/{id_tecnico}/aprovacao": {
+      "post": {
+        "tags": [
+          "Coordenação"
+        ],
+        "summary": "Aprovar técnico",
+        "description": "Libera o técnico para criar seletivas e o avisa por e-mail.",
+        "operationId": "aprovar_tecnico_coordenacao_tecnicos__id_tecnico__aprovacao_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_tecnico",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Tecnico"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Apenas a coordenação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coordenacao/tecnicos/{id_tecnico}/recusa": {
+      "post": {
+        "tags": [
+          "Coordenação"
+        ],
+        "summary": "Recusar técnico",
+        "description": "Recusa um técnico pendente e o avisa por e-mail.",
+        "operationId": "recusar_tecnico_coordenacao_tecnicos__id_tecnico__recusa_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_tecnico",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id Tecnico"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Apenas a coordenação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coordenacao/painel": {
+      "get": {
+        "tags": [
+          "Coordenação"
+        ],
+        "summary": "Painel de indicadores",
+        "description": "Números gerais: usuários, seletivas, inscrições, aprovação e presença por esporte.",
+        "operationId": "painel_coordenacao_painel_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PainelSaida"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Apenas a coordenação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/esportes": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "summary": "Listar esportes",
+        "description": "Esportes disponíveis na UFRPE.",
+        "operationId": "listar_esportes_esportes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EsportesSaida"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/saude": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "summary": "Verificar saúde da API",
+        "description": "Usada por monitoramento e deploy: confirma que a API e o banco respondem.",
+        "operationId": "verificar_saude_saude_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Verificar Saude Saude Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AlterarSenhaEntrada": {
+        "properties": {
+          "senha_atual": {
+            "type": "string",
+            "title": "Senha Atual"
+          },
+          "nova_senha": {
+            "type": "string",
+            "title": "Nova Senha"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "senha_atual",
+          "nova_senha"
+        ],
+        "title": "AlterarSenhaEntrada"
+      },
+      "AtualizarPerfilEntrada": {
+        "properties": {
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "modalidade": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Modalidade"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "esporte": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Esporte",
+            "examples": [
+              "Futsal"
+            ]
+          },
+          "curso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Curso",
+            "examples": [
+              "Licenciatura em Educação Física"
+            ]
+          },
+          "periodo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodo",
+            "examples": [
+              3
+            ]
+          },
+          "posicao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posicao",
+            "examples": [
+              "Ala"
+            ]
+          },
+          "altura_cm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altura Cm",
+            "examples": [
+              175
+            ]
+          },
+          "experiencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experiencia",
+            "examples": [
+              "Joguei pela escola por 3 anos."
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AtualizarPerfilEntrada",
+        "description": "Envie só os campos que quer alterar. A função não pode ser trocada."
+      },
+      "AvaliacaoEntrada": {
+        "properties": {
+          "resultado": {
+            "$ref": "#/components/schemas/Resultado"
+          },
+          "notas": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Notas",
+            "description": "Uma nota de 0 a 10 por critério da seletiva (vazio se ausente).",
+            "examples": [
+              {
+                "Condicionamento": 9,
+                "Tática": 7,
+                "Técnica": 8.5
+              }
+            ]
+          },
+          "observacao": {
+            "type": "string",
+            "title": "Observacao",
+            "default": "",
+            "examples": [
+              "Ótima leitura de jogo."
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resultado"
+        ],
+        "title": "AvaliacaoEntrada"
+      },
+      "AvaliacaoSaida": {
+        "properties": {
+          "id_inscricao": {
+            "type": "integer",
+            "title": "Id Inscricao"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Resultado"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notas": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Notas"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media"
+          },
+          "observacao": {
+            "type": "string",
+            "title": "Observacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id_inscricao",
+          "nome",
+          "resultado",
+          "notas",
+          "media",
+          "observacao"
+        ],
+        "title": "AvaliacaoSaida"
+      },
+      "Body_login_auth_login_post": {
+        "properties": {
+          "grant_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^password$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Type"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": ""
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "format": "password",
+            "title": "Client Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "Body_login_auth_login_post"
+      },
+      "CadastroEntrada": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "title": "Nome",
+            "examples": [
+              "Maria Souza"
+            ]
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "examples": [
+              "maria.souza@ufrpe.br"
+            ]
+          },
+          "senha": {
+            "type": "string",
+            "title": "Senha",
+            "examples": [
+              "Senha@123"
+            ]
+          },
+          "modalidade": {
+            "$ref": "#/components/schemas/Modalidade"
+          },
+          "funcao": {
+            "type": "string",
+            "enum": [
+              "Atleta",
+              "Técnico"
+            ],
+            "title": "Funcao",
+            "description": "Contas de técnico precisam ser aprovadas pela coordenação."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "email",
+          "senha",
+          "modalidade",
+          "funcao"
+        ],
+        "title": "CadastroEntrada"
+      },
+      "ConfirmarSenhaEntrada": {
+        "properties": {
+          "senha": {
+            "type": "string",
+            "title": "Senha"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "senha"
+        ],
+        "title": "ConfirmarSenhaEntrada"
+      },
+      "EmailEntrada": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "examples": [
+              "maria.souza@ufrpe.br"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "EmailEntrada"
+      },
+      "Erro": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "Erro"
+      },
+      "EsporteNoPainelSaida": {
+        "properties": {
+          "esporte": {
+            "type": "string",
+            "title": "Esporte"
+          },
+          "seletivas": {
+            "type": "integer",
+            "title": "Seletivas"
+          },
+          "inscricoes": {
+            "type": "integer",
+            "title": "Inscricoes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "esporte",
+          "seletivas",
+          "inscricoes"
+        ],
+        "title": "EsporteNoPainelSaida"
+      },
+      "EsportesSaida": {
+        "properties": {
+          "individuais": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Individuais"
+          },
+          "coletivos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Coletivos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "individuais",
+          "coletivos"
+        ],
+        "title": "EsportesSaida"
+      },
+      "Funcao": {
+        "type": "string",
+        "enum": [
+          "Atleta",
+          "Técnico",
+          "Coordenação"
+        ],
+        "title": "Funcao"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "InscricaoTecnicoSaida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusInscricao"
+          },
+          "posicao_espera": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posicao Espera"
+          },
+          "inscrita_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inscrita Em"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Resultado"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notas": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Notas"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media"
+          },
+          "observacao": {
+            "type": "string",
+            "title": "Observacao"
+          },
+          "atleta": {
+            "$ref": "#/components/schemas/PerfilAtletaSaida"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "posicao_espera",
+          "inscrita_em",
+          "resultado",
+          "notas",
+          "media",
+          "observacao",
+          "atleta"
+        ],
+        "title": "InscricaoTecnicoSaida",
+        "description": "Inscrição vista pelo técnico dono da seletiva."
+      },
+      "MinhaInscricaoSaida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusInscricao"
+          },
+          "posicao_espera": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posicao Espera"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Resultado"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notas": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notas"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media"
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "posicao_espera"
+        ],
+        "title": "MinhaInscricaoSaida",
+        "description": "Inscrição do atleta logado. Resultado e notas só aparecem depois de publicados."
+      },
+      "Modalidade": {
+        "type": "string",
+        "enum": [
+          "Masculino",
+          "Feminino"
+        ],
+        "title": "Modalidade",
+        "description": "Modalidade de um usuário."
+      },
+      "ModalidadeSeletiva": {
+        "type": "string",
+        "enum": [
+          "Masculino",
+          "Feminino",
+          "Misto"
+        ],
+        "title": "ModalidadeSeletiva",
+        "description": "Modalidade de uma seletiva: pode aceitar todos (Misto)."
+      },
+      "PainelSaida": {
+        "properties": {
+          "atletas": {
+            "type": "integer",
+            "title": "Atletas"
+          },
+          "tecnicos_ativos": {
+            "type": "integer",
+            "title": "Tecnicos Ativos"
+          },
+          "tecnicos_pendentes": {
+            "type": "integer",
+            "title": "Tecnicos Pendentes"
+          },
+          "seletivas": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/StatusSeletiva"
+            },
+            "type": "object",
+            "title": "Seletivas"
+          },
+          "inscricoes_confirmadas": {
+            "type": "integer",
+            "title": "Inscricoes Confirmadas"
+          },
+          "inscricoes_em_espera": {
+            "type": "integer",
+            "title": "Inscricoes Em Espera"
+          },
+          "resultados": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Resultado"
+            },
+            "type": "object",
+            "title": "Resultados"
+          },
+          "taxa_aprovacao": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxa Aprovacao",
+            "description": "Aprovados ÷ avaliados presentes."
+          },
+          "taxa_presenca": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxa Presenca",
+            "description": "Presentes ÷ avaliados."
+          },
+          "por_esporte": {
+            "items": {
+              "$ref": "#/components/schemas/EsporteNoPainelSaida"
+            },
+            "type": "array",
+            "title": "Por Esporte"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "atletas",
+          "tecnicos_ativos",
+          "tecnicos_pendentes",
+          "seletivas",
+          "inscricoes_confirmadas",
+          "inscricoes_em_espera",
+          "resultados",
+          "taxa_aprovacao",
+          "taxa_presenca",
+          "por_esporte"
+        ],
+        "title": "PainelSaida"
+      },
+      "PerfilAtletaSaida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "modalidade": {
+            "$ref": "#/components/schemas/Modalidade"
+          },
+          "curso": {
+            "type": "string",
+            "title": "Curso"
+          },
+          "periodo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodo"
+          },
+          "posicao": {
+            "type": "string",
+            "title": "Posicao"
+          },
+          "altura_cm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altura Cm"
+          },
+          "experiencia": {
+            "type": "string",
+            "title": "Experiencia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "email",
+          "modalidade",
+          "curso",
+          "periodo",
+          "posicao",
+          "altura_cm",
+          "experiencia"
+        ],
+        "title": "PerfilAtletaSaida"
+      },
+      "PosicaoRanking": {
+        "properties": {
+          "id_inscricao": {
+            "type": "integer",
+            "title": "Id Inscricao"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Resultado"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notas": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Notas"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media"
+          },
+          "observacao": {
+            "type": "string",
+            "title": "Observacao"
+          },
+          "posicao": {
+            "type": "integer",
+            "title": "Posicao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id_inscricao",
+          "nome",
+          "resultado",
+          "notas",
+          "media",
+          "observacao",
+          "posicao"
+        ],
+        "title": "PosicaoRanking"
+      },
+      "RedefinirSenhaEntrada": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "Token recebido no link do e-mail."
+          },
+          "nova_senha": {
+            "type": "string",
+            "title": "Nova Senha"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "nova_senha"
+        ],
+        "title": "RedefinirSenhaEntrada"
+      },
+      "Resultado": {
+        "type": "string",
+        "enum": [
+          "aprovado",
+          "suplente",
+          "reprovado",
+          "ausente"
+        ],
+        "title": "Resultado"
+      },
+      "SeletivaAtletaSaida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "esporte": {
+            "type": "string",
+            "title": "Esporte"
+          },
+          "modalidade": {
+            "$ref": "#/components/schemas/ModalidadeSeletiva"
+          },
+          "local": {
+            "type": "string",
+            "title": "Local"
+          },
+          "requisitos": {
+            "type": "string",
+            "title": "Requisitos"
+          },
+          "data_hora": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Hora"
+          },
+          "prazo_inscricao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Prazo Inscricao"
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite"
+          },
+          "confirmados": {
+            "type": "integer",
+            "title": "Confirmados"
+          },
+          "em_espera": {
+            "type": "integer",
+            "title": "Em Espera"
+          },
+          "vagas_restantes": {
+            "type": "integer",
+            "title": "Vagas Restantes"
+          },
+          "criterios": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Criterios"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusSeletiva"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/Situacao"
+          },
+          "tecnico": {
+            "type": "string",
+            "title": "Tecnico",
+            "description": "Nome do técnico responsável."
+          },
+          "minha_inscricao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MinhaInscricaoSaida"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inscrição do atleta logado nesta seletiva, se houver."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "titulo",
+          "descricao",
+          "esporte",
+          "modalidade",
+          "local",
+          "requisitos",
+          "data_hora",
+          "prazo_inscricao",
+          "limite",
+          "confirmados",
+          "em_espera",
+          "vagas_restantes",
+          "criterios",
+          "status",
+          "situacao",
+          "tecnico",
+          "minha_inscricao"
+        ],
+        "title": "SeletivaAtletaSaida"
+      },
+      "SeletivaAtualizacao": {
+        "properties": {
+          "titulo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titulo"
+          },
+          "local": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local"
+          },
+          "data_hora": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Hora"
+          },
+          "prazo_inscricao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prazo Inscricao"
+          },
+          "limite": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limite"
+          },
+          "modalidade": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModalidadeSeletiva"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao"
+          },
+          "requisitos": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requisitos"
+          },
+          "criterios": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criterios"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SeletivaAtualizacao",
+        "description": "Envie só os campos que quer alterar."
+      },
+      "SeletivaEntrada": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "title": "Titulo",
+            "examples": [
+              "Seletiva de Futsal Feminino 2027.1"
+            ]
+          },
+          "local": {
+            "type": "string",
+            "title": "Local",
+            "examples": [
+              "Ginásio do DEFIS, campus Dois Irmãos"
+            ]
+          },
+          "data_hora": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Hora",
+            "description": "Data e hora. Sem fuso horário, é considerado o horário de Recife.",
+            "examples": [
+              "2027-03-15T14:00:00-03:00"
+            ]
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite",
+            "description": "Número máximo de inscrições confirmadas.",
+            "examples": [
+              20
+            ]
+          },
+          "modalidade": {
+            "$ref": "#/components/schemas/ModalidadeSeletiva"
+          },
+          "prazo_inscricao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prazo Inscricao",
+            "description": "Sem prazo, as inscrições vão até o horário da seletiva."
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao",
+            "default": ""
+          },
+          "requisitos": {
+            "type": "string",
+            "title": "Requisitos",
+            "default": "",
+            "examples": [
+              "Trazer tênis de quadra e atestado médico."
+            ]
+          },
+          "criterios": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criterios",
+            "description": "Critérios de avaliação (padrão: \"Desempenho geral\").",
+            "examples": [
+              [
+                "Técnica",
+                "Tática",
+                "Condicionamento"
+              ]
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "titulo",
+          "local",
+          "data_hora",
+          "limite",
+          "modalidade"
+        ],
+        "title": "SeletivaEntrada"
+      },
+      "SeletivaSaida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "esporte": {
+            "type": "string",
+            "title": "Esporte"
+          },
+          "modalidade": {
+            "$ref": "#/components/schemas/ModalidadeSeletiva"
+          },
+          "local": {
+            "type": "string",
+            "title": "Local"
+          },
+          "requisitos": {
+            "type": "string",
+            "title": "Requisitos"
+          },
+          "data_hora": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Hora"
+          },
+          "prazo_inscricao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Prazo Inscricao"
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite"
+          },
+          "confirmados": {
+            "type": "integer",
+            "title": "Confirmados"
+          },
+          "em_espera": {
+            "type": "integer",
+            "title": "Em Espera"
+          },
+          "vagas_restantes": {
+            "type": "integer",
+            "title": "Vagas Restantes"
+          },
+          "criterios": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Criterios"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusSeletiva"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/Situacao"
+          },
+          "tecnico": {
+            "type": "string",
+            "title": "Tecnico",
+            "description": "Nome do técnico responsável."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "titulo",
+          "descricao",
+          "esporte",
+          "modalidade",
+          "local",
+          "requisitos",
+          "data_hora",
+          "prazo_inscricao",
+          "limite",
+          "confirmados",
+          "em_espera",
+          "vagas_restantes",
+          "criterios",
+          "status",
+          "situacao",
+          "tecnico"
+        ],
+        "title": "SeletivaSaida"
+      },
+      "Situacao": {
+        "type": "string",
+        "enum": [
+          "aberta",
+          "lotada",
+          "inscricoes_encerradas",
+          "em_avaliacao",
+          "finalizada",
+          "cancelada"
+        ],
+        "title": "Situacao",
+        "description": "Situação de uma seletiva num dado momento."
+      },
+      "StatusConta": {
+        "type": "string",
+        "enum": [
+          "ativa",
+          "pendente",
+          "recusada"
+        ],
+        "title": "StatusConta"
+      },
+      "StatusInscricao": {
+        "type": "string",
+        "enum": [
+          "confirmada",
+          "lista_espera"
+        ],
+        "title": "StatusInscricao"
+      },
+      "StatusSeletiva": {
+        "type": "string",
+        "enum": [
+          "aberta",
+          "cancelada",
+          "finalizada"
+        ],
+        "title": "StatusSeletiva"
+      },
+      "Token": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "expira_em_segundos": {
+            "type": "integer",
+            "title": "Expira Em Segundos"
+          },
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioSaida"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "access_token",
+          "expira_em_segundos",
+          "usuario"
+        ],
+        "title": "Token"
+      },
+      "TokenEntrada": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "Token recebido no link do e-mail."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "TokenEntrada"
+      },
+      "UsuarioSaida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "funcao": {
+            "$ref": "#/components/schemas/Funcao"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusConta"
+          },
+          "email_confirmado": {
+            "type": "boolean",
+            "title": "Email Confirmado"
+          },
+          "modalidade": {
+            "$ref": "#/components/schemas/Modalidade"
+          },
+          "esporte": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Esporte"
+          },
+          "curso": {
+            "type": "string",
+            "title": "Curso"
+          },
+          "periodo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodo"
+          },
+          "posicao": {
+            "type": "string",
+            "title": "Posicao"
+          },
+          "altura_cm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altura Cm"
+          },
+          "experiencia": {
+            "type": "string",
+            "title": "Experiencia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "email",
+          "funcao",
+          "status",
+          "email_confirmado",
+          "modalidade",
+          "esporte",
+          "curso",
+          "periodo",
+          "posicao",
+          "altura_cm",
+          "experiencia"
+        ],
+        "title": "UsuarioSaida"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "OAuth2PasswordBearer": {
+        "type": "oauth2",
+        "flows": {
+          "password": {
+            "scopes": {},
+            "tokenUrl": "/auth/login"
+          }
+        }
+      }
+    }
+  }
+}

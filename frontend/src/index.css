@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/big-shoulders";
+
+/*
+ * Tokens do Unidraft: as cores de uma quadra poliesportiva.
+ *   quadra     piso verde da quadra (superfícies de destaque)
+ *   linha      tinta branca das marcações
+ *   cone       laranja do cone de treino (ação principal e urgência)
+ *   piso       fundo claro e frio das telas
+ */
+@theme {
+  --color-quadra: #1f5c46;
+  --color-quadra-escura: #123a2c;
+  --color-quadra-clara: #d6e6dd;
+  --color-piso: #eef2ef;
+  --color-cone: #ff6a1f;
+  --color-cone-escuro: #c94a0c;
+  --color-tinta: #17201c;
+  --color-grafite: #5b6b64;
+  --color-risco: #c9d4ce;
+  --color-alerta: #b42318;
+  --color-suplente: #8a5a00;
+
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
+  --font-placa: "Big Shoulders Variable", "Arial Narrow", sans-serif;
+
+  /* Escala tipográfica (razão ~1,25) */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --text-4xl: 3rem;
+  --text-placa: clamp(3.25rem, 8vw, 6.5rem);
+}
+
+@layer base {
+  html {
+    color: var(--color-tinta);
+    background: var(--color-piso);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.55;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-placa);
+    line-height: 1.02;
+    letter-spacing: 0.005em;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-cone);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--color-quadra-clara);
+  }
+}
+
+@utility numeros {
+  font-family: var(--font-placa);
+  font-variant-numeric: tabular-nums;
+}
+
+/* O único movimento automático: as linhas da quadra se pintam uma vez. */
+@keyframes pintar-linha {
+  from {
+    stroke-dashoffset: var(--comprimento, 1200);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.linha-pintada {
+  stroke-dasharray: var(--comprimento, 1200);
+  animation: pintar-linha 1.6s cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .linha-pintada {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}

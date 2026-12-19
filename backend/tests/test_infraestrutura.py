@@ -377,6 +377,18 @@ def test_comandos_de_administracao(banco_em_arquivo, monkeypatch, capsys):
     assert funcao == "Coordenação"
 
 
+def test_exportar_openapi_sem_tocar_no_banco(banco_em_arquivo, tmp_path, capsys):
+    destino = tmp_path / "openapi.json"
+    assert main(["exportar-openapi", str(destino)]) == 0
+    assert str(destino) in capsys.readouterr().out
+
+    contrato = json.loads(destino.read_text(encoding="utf-8"))
+    assert contrato["info"]["title"] == "Unidraft API"
+    assert "/seletivas/{id_seletiva}/inscricoes/{id_inscricao}/avaliacao" in contrato["paths"]
+    assert "SeletivaSaida" in contrato["components"]["schemas"]
+    assert not (tmp_path / "cli.db").exists()  # o banco configurado nem é aberto
+
+
 # ------------------------------------------------------------------ e-mail
 
 
