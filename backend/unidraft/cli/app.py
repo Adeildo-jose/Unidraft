@@ -11,13 +11,18 @@ from collections.abc import Callable
 from functools import partial
 from typing import TypeVar
 
-from unidraft.aplicacao import Aplicacao, criar_aplicacao
+from sqlalchemy.orm import Session
+
+from unidraft.aplicacao import montar_servicos
 from unidraft.cli import tela
 from unidraft.config import carregar_config
+from unidraft.db.conexao import aplicar_migracoes, criar_engine, criar_fabrica_sessoes
 from unidraft.erros import ErroUnidraft, ErroValidacao
 from unidraft.esportes import ESPORTES_COLETIVOS, ESPORTES_INDIVIDUAIS
 from unidraft.modelos import Funcao, Modalidade, ModalidadeSeletiva, Seletiva, Usuario
-from unidraft.servicos import Resultado
+from unidraft.notificacoes import criar_notificador
+from unidraft.seguranca import HasherSenha
+from unidraft.servicos import Resultado, ServicoContas, ServicoSeletivas
 from unidraft.validacao import validar_data_hora, validar_email, validar_nome, validar_senha
 
 T = TypeVar("T")
@@ -27,13 +32,38 @@ MODALIDADES_SELETIVA = [(m.value, m) for m in ModalidadeSeletiva]
 FUNCOES = [(f.value, f) for f in Funcao]
 
 
-def executar(acao: Callable[[], T]) -> T | None:
-    """Executa uma ação de serviço e mostra a mensagem caso ela seja recusada."""
-    try:
-        return acao()
-    except ErroUnidraft as erro:
-        tela.aviso(f"✗ {erro}", espera=2.0)
-        return None
+class Aplicacao:
+    """Serviços usados pela CLI, ligados a uma sessão do banco."""
+
+    def __init__(
+        self,
+        sessao: Session,
+        contas: ServicoContas,
+        seletivas: ServicoSeletivas,
+        email_habilitado: bool,
+    ) -> None:
+        self.sessao = sessao
+        self.contas = contas
+        self.seletivas = seletivas
+        self.email_habilitado = email_habilitado
+
+    def executar(self, acao: Callable[[], T]) -> T | None:
+        """Executa uma ação e grava no banco; se ela for recusada, desfaz e avisa."""
+        try:
+            resultado = acao()
+            self.sessao.commit()
+        except ErroUnidraft as erro:
+            self.sessao.rollback()
+            tela.aviso(f"✗ {erro}", espera=2.0)
+            return None
+        except BaseException:
+            self.sessao.rollback()
+            raise
+        return resultado
+
+    def tentar(self, acao: Callable[[], object]) -> bool:
+        """Como executar(), para ações sem retorno: devolve se deu certo."""
+        return self.executar(lambda: acao() or True) is not None
 
 
 def aviso_email(resultado: Resultado, mensagem: str, email_habilitado: bool) -> None:
@@ -93,7 +123,7 @@ class Cli:
         if funcao is None:
             return
 
-        usuario = executar(
+        usuario = self.app.executar(
             lambda: self.app.contas.cadastrar(nome, email, senha, modalidade, funcao)
         )
         if usuario:
@@ -111,7 +141,7 @@ class Cli:
         if email == tela.VOLTAR:
             return
         senha = tela.ler_senha("Senha: ")
-        usuario = executar(lambda: self.app.contas.autenticar(email, senha))
+        usuario = self.app.executar(lambda: self.app.contas.autenticar(email, senha))
         if usuario:
             tela.aviso(f"✓ Bem-vindo(a), {usuario.nome}!", espera=1.0)
             MenuUsuario(self.app, usuario.email).executar()
@@ -168,7 +198,7 @@ class MenuUsuario:
         esporte = tela.escolher([(nome, nome) for nome in grupo])
         if esporte is None:
             return
-        if executar(lambda: self.app.contas.definir_esporte(self.email, esporte)):
+        if self.app.executar(lambda: self.app.contas.definir_esporte(self.email, esporte)):
             tela.aviso(f"✓ Esporte marcado: {esporte}")
 
     def seletivas(self) -> None:
@@ -191,7 +221,7 @@ class MenuUsuario:
 
     def _editar_nome(self) -> None:
         nome = tela.ler_validado("Novo nome (0 para cancelar): ", validar_nome)
-        if nome and executar(lambda: self.app.contas.atualizar_nome(self.email, nome)):
+        if nome and self.app.executar(lambda: self.app.contas.atualizar_nome(self.email, nome)):
             tela.aviso("✓ Nome atualizado!")
 
     def _alterar_senha(self) -> None:
@@ -202,16 +232,12 @@ class MenuUsuario:
         if tela.ler_senha("Confirme a nova senha: ") != nova:
             tela.aviso("✗ As senhas não conferem.")
             return
-        try:
-            self.app.contas.alterar_senha(self.email, atual, nova)
-        except ErroUnidraft as erro:
-            tela.aviso(f"✗ {erro}")
-        else:
+        if self.app.tentar(lambda: self.app.contas.alterar_senha(self.email, atual, nova)):
             tela.aviso("✓ Senha alterada!")
 
     def _editar_modalidade(self) -> None:
         modalidade = tela.escolher(MODALIDADES, rotulo_voltar="Cancelar")
-        if modalidade and executar(
+        if modalidade and self.app.executar(
             lambda: self.app.contas.atualizar_modalidade(self.email, modalidade)
         ):
             tela.aviso("✓ Modalidade atualizada!")
@@ -224,10 +250,7 @@ class MenuUsuario:
             tela.aviso("Exclusão cancelada.")
             return
         senha = tela.ler_senha("Digite sua senha para confirmar: ")
-        try:
-            self.app.contas.excluir_conta(self.email, senha)
-        except ErroUnidraft as erro:
-            tela.aviso(f"✗ {erro}")
+        if not self.app.tentar(lambda: self.app.contas.excluir_conta(self.email, senha)):
             return
         self.conta_excluida = True
         tela.aviso("✓ Sua conta foi excluída.", espera=2.0)
@@ -272,7 +295,7 @@ class MenuTecnico:
         modalidade = tela.escolher(MODALIDADES_SELETIVA, rotulo_voltar="Cancelar")
         if modalidade is None:
             return
-        seletiva = executar(
+        seletiva = self.app.executar(
             lambda: self.app.seletivas.criar(self.email, data_hora, limite, modalidade)
         )
         if seletiva:
@@ -318,7 +341,9 @@ class MenuTecnico:
         if not tela.confirmar(f"Tem certeza que deseja cancelar a seletiva #{id_seletiva}?"):
             tela.aviso("Cancelamento abortado.")
             return
-        resultado = executar(lambda: self.app.seletivas.cancelar_seletiva(self.email, id_seletiva))
+        resultado = self.app.executar(
+            lambda: self.app.seletivas.cancelar_seletiva(self.email, id_seletiva)
+        )
         if resultado:
             aviso_email(resultado, f"Seletiva #{id_seletiva} cancelada.", self.app.email_habilitado)
 
@@ -344,7 +369,7 @@ class MenuAtleta:
             acao()
 
     def _listar_disponiveis(self) -> list[Seletiva] | None:
-        disponiveis = executar(lambda: self.app.seletivas.listar_disponiveis(self.email))
+        disponiveis = self.app.executar(lambda: self.app.seletivas.listar_disponiveis(self.email))
         if disponiveis is None:
             return None
         if not disponiveis:
@@ -375,7 +400,7 @@ class MenuAtleta:
         id_seletiva = tela.ler_inteiro("ID da seletiva (0 para voltar): ")
         if id_seletiva is None:
             return
-        resultado = executar(lambda: self.app.seletivas.inscrever(self.email, id_seletiva))
+        resultado = self.app.executar(lambda: self.app.seletivas.inscrever(self.email, id_seletiva))
         if resultado:
             aviso_email(
                 resultado,
@@ -404,7 +429,9 @@ class MenuAtleta:
         id_seletiva = tela.ler_inteiro("ID da seletiva (0 para voltar): ")
         if id_seletiva is None:
             return
-        resultado = executar(lambda: self.app.seletivas.cancelar_inscricao(self.email, id_seletiva))
+        resultado = self.app.executar(
+            lambda: self.app.seletivas.cancelar_inscricao(self.email, id_seletiva)
+        )
         if resultado:
             aviso_email(resultado, "Inscrição cancelada.", self.app.email_habilitado)
 
@@ -417,12 +444,18 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    app = criar_aplicacao(config)
-    if not app.email_habilitado:
+    aplicar_migracoes(config.database_url)
+    engine = criar_engine(config.database_url)
+    if not config.email_habilitado:
         print(
             "Aviso: e-mail não configurado (veja backend/.env.example). Notificações desativadas."
         )
     try:
-        Cli(app).executar()
+        with criar_fabrica_sessoes(engine)() as sessao:
+            servicos = montar_servicos(sessao, criar_notificador(config), HasherSenha())
+            app = Aplicacao(sessao, servicos.contas, servicos.seletivas, config.email_habilitado)
+            Cli(app).executar()
     except (KeyboardInterrupt, EOFError):
         print("\n\nSaindo do sistema. Até mais!")
+    finally:
+        engine.dispose()

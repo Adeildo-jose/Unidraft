@@ -58,6 +58,12 @@ class ServicoContas:
             raise ErroNaoEncontrado("Usuário não encontrado.")
         return usuario
 
+    def obter_por_id(self, id_usuario: int) -> Usuario:
+        usuario = self._usuarios.obter_por_id(id_usuario)
+        if usuario is None:
+            raise ErroNaoEncontrado("Usuário não encontrado.")
+        return usuario
+
     def atualizar_nome(self, email: str, nome: str) -> Usuario:
         usuario = self.obter(email)
         usuario.nome = validar_nome(nome)

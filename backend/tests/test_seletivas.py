@@ -10,7 +10,9 @@ from unidraft.modelos import Funcao, Modalidade, ModalidadeSeletiva, StatusSelet
 class TestCriar:
     def test_cria_com_esporte_do_tecnico(self, criar_seletiva, tecnico):
         seletiva = criar_seletiva(limite=5)
-        assert (seletiva.id, seletiva.esporte, seletiva.limite) == (1, "Futsal", 5)
+        assert seletiva.id is not None
+        assert (seletiva.esporte, seletiva.limite) == ("Futsal", 5)
+        assert seletiva.nome_tecnico == "João Técnico"
         assert seletiva.email_tecnico == tecnico.email
         assert seletiva.status is StatusSeletiva.ABERTA
 
@@ -33,7 +35,8 @@ class TestCriar:
         primeira = criar_seletiva()
         segunda = criar_seletiva()
         seletivas.cancelar_seletiva(tecnico.email, segunda.id)
-        assert criar_seletiva().id == 3 != primeira.id
+        terceira = criar_seletiva()
+        assert len({primeira.id, segunda.id, terceira.id}) == 3
 
 
 class TestListar:

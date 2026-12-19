@@ -1,21 +1,22 @@
-import json
-
 import pytest
+from sqlalchemy import select
 
 from tests.conftest import SENHA
+from unidraft.db.tabelas import UsuarioTabela
 from unidraft.erros import ErroAutenticacao, ErroRegraNegocio, ErroValidacao
 from unidraft.modelos import Funcao, Modalidade
 
 
-def test_cadastro_guarda_hash_e_nao_a_senha(contas, tmp_path):
+def test_cadastro_guarda_hash_e_nao_a_senha(contas, sessao):
     usuario = contas.cadastrar(
-        "Maria Souza", "maria.souza@ufrpe.br", SENHA, Modalidade.FEMININO, Funcao.ATLETA
+        "Maria Souza", "Maria.Souza@ufrpe.br", SENHA, Modalidade.FEMININO, Funcao.ATLETA
     )
 
-    conteudo = (tmp_path / "usuarios.json").read_text(encoding="utf-8")
-    assert SENHA not in conteudo
-    assert usuario.senha_hash.startswith("$2b$")
-    assert json.loads(conteudo)[0]["email"] == "maria.souza@ufrpe.br"
+    linha = sessao.scalar(select(UsuarioTabela))
+    assert usuario.id == linha.id
+    assert linha.email == "maria.souza@ufrpe.br"
+    assert linha.senha_hash != SENHA
+    assert linha.senha_hash.startswith("$2b$")
 
 
 def test_email_duplicado_nao_diferencia_maiusculas(contas):

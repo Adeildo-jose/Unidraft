@@ -1,11 +1,12 @@
-"""Entidades do domínio e sua conversão de/para dicionários (JSON)."""
+"""Entidades do domínio."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+
+from unidraft.tempo import para_local
 
 
 class Funcao(StrEnum):
@@ -30,9 +31,22 @@ class ModalidadeSeletiva(StrEnum):
     def aceita(self, modalidade: Modalidade) -> bool:
         return self is ModalidadeSeletiva.MISTO or self.value == modalidade.value
 
+    @classmethod
+    def compativeis_com(cls, modalidade: Modalidade) -> tuple[ModalidadeSeletiva, ...]:
+        return tuple(m for m in cls if m.aceita(modalidade))
+
 
 class StatusSeletiva(StrEnum):
     ABERTA = "aberta"
+    CANCELADA = "cancelada"
+
+
+class Situacao(StrEnum):
+    """Situação de uma seletiva do ponto de vista de quem a consulta."""
+
+    ABERTA = "aberta"
+    LOTADA = "lotada"
+    ENCERRADA = "encerrada"
     CANCELADA = "cancelada"
 
 
@@ -44,6 +58,7 @@ class Usuario:
     modalidade: Modalidade
     funcao: Funcao
     esporte: str = ""
+    id: int | None = None
 
     @property
     def eh_tecnico(self) -> bool:
@@ -53,31 +68,9 @@ class Usuario:
     def eh_atleta(self) -> bool:
         return self.funcao is Funcao.ATLETA
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "nome": self.nome,
-            "email": self.email,
-            "senha_hash": self.senha_hash,
-            "modalidade": self.modalidade.value,
-            "funcao": self.funcao.value,
-            "esporte": self.esporte,
-        }
-
-    @classmethod
-    def from_dict(cls, dados: dict[str, Any]) -> Usuario:
-        return cls(
-            nome=dados["nome"],
-            email=dados["email"],
-            senha_hash=dados["senha_hash"],
-            modalidade=Modalidade(dados["modalidade"]),
-            funcao=Funcao(dados["funcao"]),
-            esporte=dados.get("esporte", ""),
-        )
-
 
 @dataclass
 class Seletiva:
-    id: int
     esporte: str
     modalidade: ModalidadeSeletiva
     data_hora: datetime
@@ -85,6 +78,9 @@ class Seletiva:
     email_tecnico: str
     inscritos: list[str] = field(default_factory=list)
     status: StatusSeletiva = StatusSeletiva.ABERTA
+    id: int | None = None
+    # Preenchido pelo repositório, só para exibição.
+    nome_tecnico: str = ""
 
     @property
     def vagas_restantes(self) -> int:
@@ -105,30 +101,14 @@ class Seletiva:
         """Aberta e ainda no futuro: aceita inscrições e cancelamentos."""
         return not self.cancelada and not self.ja_ocorreu(agora)
 
+    def situacao(self, agora: datetime) -> Situacao:
+        if self.cancelada:
+            return Situacao.CANCELADA
+        if self.ja_ocorreu(agora):
+            return Situacao.ENCERRADA
+        if self.lotada:
+            return Situacao.LOTADA
+        return Situacao.ABERTA
+
     def data_formatada(self) -> str:
-        return self.data_hora.strftime("%d/%m/%Y às %H:%M")
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "esporte": self.esporte,
-            "modalidade": self.modalidade.value,
-            "data_hora": self.data_hora.isoformat(timespec="minutes"),
-            "limite": self.limite,
-            "email_tecnico": self.email_tecnico,
-            "inscritos": list(self.inscritos),
-            "status": self.status.value,
-        }
-
-    @classmethod
-    def from_dict(cls, dados: dict[str, Any]) -> Seletiva:
-        return cls(
-            id=int(dados["id"]),
-            esporte=dados["esporte"],
-            modalidade=ModalidadeSeletiva(dados["modalidade"]),
-            data_hora=datetime.fromisoformat(dados["data_hora"]),
-            limite=int(dados["limite"]),
-            email_tecnico=dados["email_tecnico"],
-            inscritos=list(dados.get("inscritos", [])),
-            status=StatusSeletiva(dados.get("status", StatusSeletiva.ABERTA.value)),
-        )
+        return para_local(self.data_hora).strftime("%d/%m/%Y às %H:%M")

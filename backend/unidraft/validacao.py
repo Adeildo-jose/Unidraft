@@ -8,6 +8,7 @@ import re
 from datetime import datetime
 
 from unidraft.erros import ErroValidacao
+from unidraft.tempo import FUSO_LOCAL
 
 PADRAO_EMAIL = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*@ufrpe\.br$")
 CARACTERES_EXTRAS_NOME = "-'"
@@ -72,10 +73,10 @@ def validar_senha(senha: str) -> str:
 
 
 def validar_data_hora(texto: str, agora: datetime) -> datetime:
-    """Converte "dd/mm/aaaa hh:mm" em datetime, exigindo uma data futura."""
+    """Converte "dd/mm/aaaa hh:mm" (horário de Recife) em datetime, exigindo data futura."""
     texto = " ".join(texto.split())
     try:
-        data_hora = datetime.strptime(texto, FORMATO_DATA_HORA)
+        data_hora = datetime.strptime(texto, FORMATO_DATA_HORA).replace(tzinfo=FUSO_LOCAL)
     except ValueError:
         raise ErroValidacao(
             "Data inválida. Use o formato dd/mm/aaaa hh:mm (ex.: 15/03/2027 14:00)."

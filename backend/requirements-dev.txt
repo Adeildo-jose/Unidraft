@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest>=8,<10
+httpx2  # cliente HTTP usado pelo TestClient do FastAPI
 ruff>=0.6

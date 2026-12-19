@@ -1,6 +1,6 @@
 [project]
 name = "unidraft"
-version = "2.1.0"
+version = "3.0.0"
 description = "Organizador de seletivas esportivas da UFRPE"
 requires-python = ">=3.11"
 
@@ -16,3 +16,7 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 # O tamanho das linhas fica a cargo do "ruff format".
 ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+# A pasta alembic/ do projeto não é o pacote "alembic".
+known-third-party = ["alembic"]

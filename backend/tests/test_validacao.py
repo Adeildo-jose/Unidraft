@@ -3,6 +3,7 @@ from datetime import datetime
 import pytest
 
 from unidraft.erros import ErroValidacao
+from unidraft.tempo import FUSO_LOCAL
 from unidraft.validacao import (
     validar_data_hora,
     validar_email,
@@ -73,10 +74,12 @@ class TestSenha:
 
 
 class TestDataHora:
-    agora = datetime(2027, 3, 1, 10, 0)
+    agora = datetime(2027, 3, 1, 10, 0, tzinfo=FUSO_LOCAL)
 
     def test_converte_formato_brasileiro(self):
-        assert validar_data_hora("15/03/2027 14:30", self.agora) == datetime(2027, 3, 15, 14, 30)
+        data = validar_data_hora("15/03/2027 14:30", self.agora)
+        assert data == datetime(2027, 3, 15, 14, 30, tzinfo=FUSO_LOCAL)
+        assert data.utcoffset().total_seconds() == -3 * 3600
 
     @pytest.mark.parametrize("texto", ["15-03-2027 14:30", "31/02/2027 10:00", "amanhã", ""])
     def test_recusa_formato_invalido(self, texto):

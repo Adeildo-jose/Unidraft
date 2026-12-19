@@ -1,17 +1,28 @@
+"""Fixtures compartilhadas.
+
+Por padrão os testes usam SQLite em memória. Para rodar no PostgreSQL:
+    UNIDRAFT_TESTE_DATABASE_URL=postgresql+psycopg://usuario:senha@localhost/banco pytest
+"""
+
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
+from unidraft.db.conexao import criar_engine, criar_fabrica_sessoes
+from unidraft.db.tabelas import Base
 from unidraft.modelos import Funcao, Modalidade, ModalidadeSeletiva, Usuario
 from unidraft.repositorios import RepositorioSeletivas, RepositorioUsuarios
 from unidraft.seguranca import HasherSenha
 from unidraft.servicos import ServicoContas, ServicoSeletivas
 
 SENHA = "Senha@123"
-AGORA = datetime(2027, 3, 1, 10, 0)
+AGORA = datetime(2027, 3, 1, 13, 0, tzinfo=UTC)  # 10h em Recife
 
 
 @dataclass
@@ -42,6 +53,44 @@ class Relogio:
         self.agora += timedelta(**kwargs)
 
 
+# ------------------------------------------------------------------- banco
+
+
+@pytest.fixture(scope="session")
+def engine() -> Engine:
+    engine = criar_engine(os.getenv("UNIDRAFT_TESTE_DATABASE_URL") or "sqlite://")
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    yield engine
+    Base.metadata.drop_all(engine)
+    engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def banco_limpo(request):
+    """Apaga os dados ao fim de cada teste que usou o banco."""
+    yield
+    if "engine" in request.fixturenames:
+        engine = request.getfixturevalue("engine")
+        with engine.begin() as conexao:
+            for tabela in reversed(Base.metadata.sorted_tables):
+                conexao.execute(tabela.delete())
+
+
+@pytest.fixture
+def fabrica_sessoes(engine):
+    return criar_fabrica_sessoes(engine)
+
+
+@pytest.fixture
+def sessao(fabrica_sessoes) -> Session:
+    with fabrica_sessoes() as sessao:
+        yield sessao
+
+
+# --------------------------------------------------------------- serviços
+
+
 @pytest.fixture(scope="session")
 def hasher() -> HasherSenha:
     # Custo mínimo do bcrypt: deixa os testes rápidos.
@@ -59,13 +108,13 @@ def notificador() -> NotificadorFalso:
 
 
 @pytest.fixture
-def repo_usuarios(tmp_path) -> RepositorioUsuarios:
-    return RepositorioUsuarios(tmp_path / "usuarios.json")
+def repo_usuarios(sessao) -> RepositorioUsuarios:
+    return RepositorioUsuarios(sessao)
 
 
 @pytest.fixture
-def repo_seletivas(tmp_path) -> RepositorioSeletivas:
-    return RepositorioSeletivas(tmp_path / "seletivas.json")
+def repo_seletivas(sessao) -> RepositorioSeletivas:
+    return RepositorioSeletivas(sessao)
 
 
 @pytest.fixture
