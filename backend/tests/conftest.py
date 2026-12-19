@@ -16,12 +16,20 @@ from sqlalchemy.orm import Session
 
 from unidraft.db.conexao import criar_engine, criar_fabrica_sessoes
 from unidraft.db.tabelas import Base
-from unidraft.modelos import Funcao, Modalidade, ModalidadeSeletiva, Usuario
-from unidraft.repositorios import RepositorioSeletivas, RepositorioUsuarios
+from unidraft.modelos import Funcao, Modalidade, ModalidadeSeletiva, StatusConta, Usuario
+from unidraft.repositorios import RepositorioPainel, RepositorioSeletivas, RepositorioUsuarios
 from unidraft.seguranca import HasherSenha
-from unidraft.servicos import ServicoContas, ServicoSeletivas
+from unidraft.servicos import (
+    DadosSeletiva,
+    OpcoesContas,
+    ServicoContas,
+    ServicoCoordenacao,
+    ServicoSeletivas,
+)
+from unidraft.tokens import GerenciadorTokens
 
 SENHA = "Senha@123"
+SEGREDO = "segredo-de-teste-com-tamanho-suficiente"
 AGORA = datetime(2027, 3, 1, 13, 0, tzinfo=UTC)  # 10h em Recife
 
 
@@ -40,6 +48,14 @@ class NotificadorFalso:
     def enviar(self, destinatarios, assunto, corpo) -> bool:
         self.enviados.append(EmailEnviado(list(destinatarios), assunto, corpo))
         return self.funcionando
+
+    def para(self, email: str) -> list[EmailEnviado]:
+        return [e for e in self.enviados if email in e.destinatarios]
+
+    def ultimo_link(self, email: str) -> str:
+        """Token do último link (confirmação/redefinição) enviado para o e-mail."""
+        corpo = self.para(email)[-1].corpo
+        return corpo.split("token=", 1)[1].split()[0]
 
 
 class Relogio:
@@ -123,22 +139,46 @@ def seletivas(repo_seletivas, repo_usuarios, notificador, relogio) -> ServicoSel
 
 
 @pytest.fixture
-def contas(repo_usuarios, seletivas, hasher) -> ServicoContas:
-    return ServicoContas(repo_usuarios, seletivas, hasher)
+def tokens(relogio) -> GerenciadorTokens:
+    return GerenciadorTokens(SEGREDO, relogio)
 
 
 @pytest.fixture
-def criar_usuario(contas):
+def opcoes() -> OpcoesContas:
+    return OpcoesContas(url_frontend="https://unidraft.app")
+
+
+@pytest.fixture
+def contas(repo_usuarios, seletivas, hasher, tokens, notificador, opcoes) -> ServicoContas:
+    return ServicoContas(repo_usuarios, seletivas, hasher, tokens, notificador, opcoes)
+
+
+@pytest.fixture
+def coordenacao(repo_usuarios, sessao, notificador) -> ServicoCoordenacao:
+    return ServicoCoordenacao(repo_usuarios, RepositorioPainel(sessao), notificador)
+
+
+@pytest.fixture
+def coordenador(contas) -> Usuario:
+    return contas.criar_coordenacao("Carla Coordenadora", "carla.coord@ufrpe.br", SENHA)
+
+
+@pytest.fixture
+def criar_usuario(contas, repo_usuarios):
     def _criar(
         email: str,
         funcao: Funcao = Funcao.ATLETA,
         modalidade: Modalidade = Modalidade.MASCULINO,
         esporte: str | None = "Futsal",
         nome: str = "Fulano de Tal",
+        aprovado: bool = True,
     ) -> Usuario:
         usuario = contas.cadastrar(nome, email, SENHA, modalidade, funcao)
         if esporte:
             usuario = contas.definir_esporte(email, esporte)
+        if funcao is Funcao.TECNICO and aprovado:
+            usuario.status = StatusConta.ATIVA
+            usuario = repo_usuarios.salvar(usuario)
         return usuario
 
     return _criar
@@ -154,16 +194,29 @@ def atleta(criar_usuario) -> Usuario:
     return criar_usuario("maria.atleta@ufrpe.br", nome="Maria Atleta")
 
 
+def dados_seletiva(**campos) -> DadosSeletiva:
+    padrao = {
+        "titulo": "Seletiva de Futsal 2027.1",
+        "local": "Ginásio do DEFIS",
+        "data_hora": AGORA + timedelta(days=7),
+        "limite": 10,
+        "modalidade": ModalidadeSeletiva.MISTO,
+    }
+    return DadosSeletiva(**(padrao | campos))
+
+
 @pytest.fixture
 def criar_seletiva(seletivas, tecnico):
     def _criar(
-        dias: int = 7,
+        dias: float = 7,
         limite: int = 10,
         modalidade: ModalidadeSeletiva = ModalidadeSeletiva.MISTO,
         email_tecnico: str | None = None,
+        **campos,
     ):
-        return seletivas.criar(
-            email_tecnico or tecnico.email, AGORA + timedelta(days=dias), limite, modalidade
+        dados = dados_seletiva(
+            data_hora=AGORA + timedelta(days=dias), limite=limite, modalidade=modalidade, **campos
         )
+        return seletivas.criar(email_tecnico or tecnico.email, dados)
 
     return _criar

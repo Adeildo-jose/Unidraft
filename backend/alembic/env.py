@@ -49,10 +49,22 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     url = url_do_banco()
     engine = criar_engine(url)
+    sqlite = engine.dialect.name == "sqlite"
     with engine.connect() as conexao:
+        if sqlite:
+            # No modo "batch" a tabela é recriada (DROP + RENAME). Com as chaves
+            # estrangeiras ligadas, o DROP apagaria em cascata as linhas que apontam
+            # para ela (ex.: todas as inscrições). Elas são desligadas durante a
+            # migração e a integridade é conferida no fim.
+            conexao.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            conexao.commit()
         context.configure(connection=conexao, **opcoes_comuns(url))
         with context.begin_transaction():
             context.run_migrations()
+            if sqlite:
+                violacoes = conexao.exec_driver_sql("PRAGMA foreign_key_check").all()
+                if violacoes:
+                    raise RuntimeError(f"Migração quebrou chaves estrangeiras: {violacoes}")
     engine.dispose()
 
 

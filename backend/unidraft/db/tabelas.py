@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
+    JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     Dialect,
@@ -17,12 +19,23 @@ from sqlalchemy import (
     ForeignKey,
     MetaData,
     String,
+    Text,
     TypeDecorator,
     UniqueConstraint,
+    false,
+    true,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from unidraft.modelos import Funcao, Modalidade, ModalidadeSeletiva, StatusSeletiva
+from unidraft.modelos import (
+    Funcao,
+    Modalidade,
+    ModalidadeSeletiva,
+    Resultado,
+    StatusConta,
+    StatusInscricao,
+    StatusSeletiva,
+)
 from unidraft.tempo import agora_utc
 
 # Nomes previsíveis para índices e restrições: deixa as migrações estáveis.
@@ -87,21 +100,41 @@ class UsuarioTabela(Base):
     funcao: Mapped[Funcao] = mapped_column(coluna_enum(Funcao))
     modalidade: Mapped[Modalidade] = mapped_column(coluna_enum(Modalidade))
     esporte: Mapped[str | None] = mapped_column(String(60))
+    status: Mapped[StatusConta] = mapped_column(
+        coluna_enum(StatusConta), default=StatusConta.ATIVA, server_default=StatusConta.ATIVA.value
+    )
+    email_confirmado: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    curso: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    periodo: Mapped[int | None]
+    posicao: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    altura_cm: Mapped[int | None]
+    experiencia: Mapped[str] = mapped_column(Text, default="", server_default="")
     criado_em: Mapped[datetime] = mapped_column(DataHoraUTC, default=agora_utc)
 
 
 class SeletivaTabela(Base):
     __tablename__ = "seletivas"
-    __table_args__ = (CheckConstraint("limite > 0", name="limite_positivo"), SEM_REUSO_DE_ID)
+    __table_args__ = (
+        CheckConstraint("limite > 0", name="limite_positivo"),
+        CheckConstraint("prazo_inscricao <= data_hora", name="prazo_antes_da_data"),
+        SEM_REUSO_DE_ID,
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(120))
+    descricao: Mapped[str] = mapped_column(Text, default="", server_default="")
     esporte: Mapped[str] = mapped_column(String(60), index=True)
     modalidade: Mapped[ModalidadeSeletiva] = mapped_column(coluna_enum(ModalidadeSeletiva))
+    local: Mapped[str] = mapped_column(String(200))
+    requisitos: Mapped[str] = mapped_column(Text, default="", server_default="")
     data_hora: Mapped[datetime] = mapped_column(DataHoraUTC, index=True)
+    prazo_inscricao: Mapped[datetime] = mapped_column(DataHoraUTC)
     limite: Mapped[int]
+    criterios: Mapped[list[str]] = mapped_column(JSON)
     status: Mapped[StatusSeletiva] = mapped_column(
-        coluna_enum(StatusSeletiva), default=StatusSeletiva.ABERTA
+        coluna_enum(StatusSeletiva), default=StatusSeletiva.ABERTA, index=True
     )
+    lembrete_enviado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Se o técnico excluir a conta, as seletivas passadas continuam no histórico.
     tecnico_id: Mapped[int | None] = mapped_column(
         ForeignKey("usuarios.id", ondelete="SET NULL"), index=True
@@ -129,6 +162,14 @@ class InscricaoTabela(Base):
     atleta_id: Mapped[int] = mapped_column(
         ForeignKey("usuarios.id", ondelete="CASCADE"), index=True
     )
+    status: Mapped[StatusInscricao] = mapped_column(
+        coluna_enum(StatusInscricao),
+        default=StatusInscricao.CONFIRMADA,
+        server_default=StatusInscricao.CONFIRMADA.value,
+    )
+    resultado: Mapped[Resultado | None] = mapped_column(coluna_enum(Resultado))
+    notas: Mapped[dict[str, float]] = mapped_column(JSON, default=dict)
+    observacao: Mapped[str] = mapped_column(Text, default="", server_default="")
     criada_em: Mapped[datetime] = mapped_column(DataHoraUTC, default=agora_utc)
 
     seletiva: Mapped[SeletivaTabela] = relationship(back_populates="inscricoes")

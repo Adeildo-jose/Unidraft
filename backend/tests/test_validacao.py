@@ -1,15 +1,16 @@
-from datetime import datetime
-
 import pytest
 
 from unidraft.erros import ErroValidacao
-from unidraft.tempo import FUSO_LOCAL
 from unidraft.validacao import (
-    validar_data_hora,
+    validar_altura,
+    validar_criterios,
     validar_email,
     validar_limite,
     validar_nome,
+    validar_notas,
+    validar_periodo,
     validar_senha,
+    validar_texto,
 )
 
 
@@ -73,22 +74,64 @@ class TestSenha:
             validar_senha(senha)
 
 
-class TestDataHora:
-    agora = datetime(2027, 3, 1, 10, 0, tzinfo=FUSO_LOCAL)
+class TestTexto:
+    def test_remove_espacos_nas_pontas(self):
+        assert validar_texto("  Ginásio  ", "O local", 3, 200) == "Ginásio"
 
-    def test_converte_formato_brasileiro(self):
-        data = validar_data_hora("15/03/2027 14:30", self.agora)
-        assert data == datetime(2027, 3, 15, 14, 30, tzinfo=FUSO_LOCAL)
-        assert data.utcoffset().total_seconds() == -3 * 3600
+    @pytest.mark.parametrize(
+        ("valor", "trecho"), [("", "vazio"), ("ab", "mínimo 3"), ("x" * 201, "máximo 200")]
+    )
+    def test_recusa_fora_do_tamanho(self, valor, trecho):
+        with pytest.raises(ErroValidacao, match=trecho):
+            validar_texto(valor, "O local", 3, 200)
 
-    @pytest.mark.parametrize("texto", ["15-03-2027 14:30", "31/02/2027 10:00", "amanhã", ""])
-    def test_recusa_formato_invalido(self, texto):
-        with pytest.raises(ErroValidacao, match="formato"):
-            validar_data_hora(texto, self.agora)
 
-    def test_recusa_data_no_passado(self):
-        with pytest.raises(ErroValidacao, match="futuro"):
-            validar_data_hora("28/02/2027 10:00", self.agora)
+class TestCriterios:
+    def test_limpa_espacos(self):
+        assert validar_criterios([" Técnica ", "Tática"]) == ["Técnica", "Tática"]
+
+    @pytest.mark.parametrize(
+        ("criterios", "trecho"),
+        [
+            ([], "pelo menos um"),
+            ([f"Critério {i}" for i in range(11)], "no máximo"),
+            (["Técnica", "técnica"], "repetir"),
+            (["X"], "mínimo"),
+        ],
+    )
+    def test_recusa_criterios_invalidos(self, criterios, trecho):
+        with pytest.raises(ErroValidacao, match=trecho):
+            validar_criterios(criterios)
+
+
+class TestNotas:
+    criterios = ("Técnica", "Tática")
+
+    def test_arredonda_e_segue_a_ordem_dos_criterios(self):
+        notas = validar_notas({"Tática": 7, "Técnica": 8.456}, self.criterios)
+        assert list(notas.items()) == [("Técnica", 8.46), ("Tática", 7.0)]
+
+    @pytest.mark.parametrize(
+        ("notas", "trecho"),
+        [
+            ({"Técnica": 8}, "Falta a nota de: Tática"),
+            ({"Técnica": 8, "Tática": 7, "Força": 9}, "não existe"),
+            ({"Técnica": 11, "Tática": 7}, "entre 0 e 10"),
+            ({"Técnica": -1, "Tática": 7}, "entre 0 e 10"),
+        ],
+    )
+    def test_recusa_notas_invalidas(self, notas, trecho):
+        with pytest.raises(ErroValidacao, match=trecho):
+            validar_notas(notas, self.criterios)
+
+
+@pytest.mark.parametrize(
+    ("funcao", "valor"),
+    [(validar_periodo, 0), (validar_periodo, 15), (validar_altura, 99), (validar_altura, 251)],
+)
+def test_periodo_e_altura_fora_do_intervalo(funcao, valor):
+    with pytest.raises(ErroValidacao):
+        funcao(valor)
 
 
 @pytest.mark.parametrize("limite", [0, -1, 501])

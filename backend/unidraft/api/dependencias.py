@@ -10,13 +10,13 @@ from fastapi import BackgroundTasks, Depends, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session, sessionmaker
 
-from unidraft.api.tokens import GerenciadorTokens
 from unidraft.aplicacao import Servicos, montar_servicos
-from unidraft.erros import ErroAutenticacao, ErroNaoEncontrado
 from unidraft.modelos import Usuario
 from unidraft.notificacoes import Notificador
 from unidraft.seguranca import HasherSenha
+from unidraft.servicos import OpcoesContas
 from unidraft.servicos.seletivas import Relogio
+from unidraft.tokens import GerenciadorTokens
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,7 @@ class Estado:
     fabrica_sessoes: sessionmaker[Session]
     hasher: HasherSenha
     tokens: GerenciadorTokens
+    opcoes: OpcoesContas
     notificador: Notificador
     email_habilitado: bool
     relogio: Relogio
@@ -71,7 +72,9 @@ def obter_servicos(estado: EstadoDep, sessao: SessaoDep, tarefas: BackgroundTask
     notificador: Notificador = estado.notificador
     if estado.email_habilitado:
         notificador = NotificadorEmSegundoPlano(tarefas, estado.notificador)
-    return montar_servicos(sessao, notificador, estado.hasher, estado.relogio)
+    return montar_servicos(
+        sessao, notificador, estado.hasher, estado.tokens, estado.opcoes, estado.relogio
+    )
 
 
 ServicosDep = Annotated[Servicos, Depends(obter_servicos)]
@@ -80,16 +83,9 @@ esquema_oauth2 = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
 def obter_usuario_atual(
-    token: Annotated[str, Depends(esquema_oauth2)],
-    estado: EstadoDep,
-    servicos: ServicosDep,
+    token: Annotated[str, Depends(esquema_oauth2)], servicos: ServicosDep
 ) -> Usuario:
-    id_usuario = estado.tokens.ler(token)
-    try:
-        return servicos.contas.obter_por_id(id_usuario)
-    except ErroNaoEncontrado:
-        # Token válido de uma conta que já foi excluída.
-        raise ErroAutenticacao("Sessão inválida. Faça login novamente.") from None
+    return servicos.contas.usuario_da_sessao(token)
 
 
 UsuarioDep = Annotated[Usuario, Depends(obter_usuario_atual)]

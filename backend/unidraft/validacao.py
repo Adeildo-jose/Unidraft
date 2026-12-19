@@ -5,10 +5,8 @@ mensagem pronta para exibir ao usuário.
 """
 
 import re
-from datetime import datetime
 
 from unidraft.erros import ErroValidacao
-from unidraft.tempo import FUSO_LOCAL
 
 PADRAO_EMAIL = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*@ufrpe\.br$")
 CARACTERES_EXTRAS_NOME = "-'"
@@ -19,7 +17,9 @@ TAM_MIN_SENHA = 8
 # O bcrypt só considera os primeiros 72 bytes; limitamos antes disso.
 TAM_MAX_SENHA = 64
 LIMITE_MAX_PARTICIPANTES = 500
-FORMATO_DATA_HORA = "%d/%m/%Y %H:%M"
+MAX_CRITERIOS = 10
+NOTA_MINIMA = 0.0
+NOTA_MAXIMA = 10.0
 
 
 def normalizar_email(email: str) -> str:
@@ -72,23 +72,59 @@ def validar_senha(senha: str) -> str:
     return senha
 
 
-def validar_data_hora(texto: str, agora: datetime) -> datetime:
-    """Converte "dd/mm/aaaa hh:mm" (horário de Recife) em datetime, exigindo data futura."""
-    texto = " ".join(texto.split())
-    try:
-        data_hora = datetime.strptime(texto, FORMATO_DATA_HORA).replace(tzinfo=FUSO_LOCAL)
-    except ValueError:
-        raise ErroValidacao(
-            "Data inválida. Use o formato dd/mm/aaaa hh:mm (ex.: 15/03/2027 14:00)."
-        ) from None
-    if data_hora <= agora:
-        raise ErroValidacao("A data da seletiva precisa estar no futuro.")
-    return data_hora
-
-
 def validar_limite(limite: int) -> int:
     if limite < 1:
         raise ErroValidacao("O limite deve ser de pelo menos 1 participante.")
     if limite > LIMITE_MAX_PARTICIPANTES:
         raise ErroValidacao(f"O limite máximo é de {LIMITE_MAX_PARTICIPANTES} participantes.")
     return limite
+
+
+def validar_texto(valor: str, campo: str, minimo: int = 0, maximo: int = 2000) -> str:
+    """Texto livre: remove espaços das pontas e confere o tamanho."""
+    valor = valor.strip()
+    if len(valor) < minimo:
+        if not valor:
+            raise ErroValidacao(f"{campo} não pode ficar vazio.")
+        raise ErroValidacao(f"{campo} deve ter no mínimo {minimo} caracteres.")
+    if len(valor) > maximo:
+        raise ErroValidacao(f"{campo} deve ter no máximo {maximo} caracteres.")
+    return valor
+
+
+def validar_criterios(criterios: list[str]) -> list[str]:
+    """Critérios de avaliação: de 1 a 10, sem repetição."""
+    limpos = [validar_texto(c, "Cada critério", 2, 50) for c in criterios]
+    if not limpos:
+        raise ErroValidacao("Informe pelo menos um critério de avaliação.")
+    if len(limpos) > MAX_CRITERIOS:
+        raise ErroValidacao(f"Use no máximo {MAX_CRITERIOS} critérios de avaliação.")
+    if len({c.casefold() for c in limpos}) != len(limpos):
+        raise ErroValidacao("Os critérios de avaliação não podem se repetir.")
+    return limpos
+
+
+def validar_notas(notas: dict[str, float], criterios: list[str]) -> dict[str, float]:
+    """Uma nota de 0 a 10 para cada critério da seletiva."""
+    faltando = [c for c in criterios if c not in notas]
+    if faltando:
+        raise ErroValidacao(f"Falta a nota de: {', '.join(faltando)}.")
+    extras = [c for c in notas if c not in criterios]
+    if extras:
+        raise ErroValidacao(f"Critério que não existe nesta seletiva: {', '.join(extras)}.")
+    for criterio, nota in notas.items():
+        if not NOTA_MINIMA <= nota <= NOTA_MAXIMA:
+            raise ErroValidacao(f"A nota de {criterio} deve estar entre 0 e 10.")
+    return {c: round(float(notas[c]), 2) for c in criterios}
+
+
+def validar_periodo(periodo: int) -> int:
+    if not 1 <= periodo <= 14:
+        raise ErroValidacao("O período deve estar entre 1 e 14.")
+    return periodo
+
+
+def validar_altura(altura_cm: int) -> int:
+    if not 100 <= altura_cm <= 250:
+        raise ErroValidacao("A altura deve estar entre 100 e 250 cm.")
+    return altura_cm

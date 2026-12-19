@@ -25,19 +25,14 @@ def ver_perfil(usuario: UsuarioDep) -> UsuarioSaida:
 def atualizar_perfil(
     dados: AtualizarPerfilEntrada, usuario: UsuarioDep, servicos: ServicosDep
 ) -> UsuarioSaida:
-    """Atualiza nome, modalidade e/ou esporte (a função não pode ser trocada)."""
-    contas = servicos.contas
-    if dados.nome is not None:
-        usuario = contas.atualizar_nome(usuario.email, dados.nome)
-    if dados.modalidade is not None:
-        usuario = contas.atualizar_modalidade(usuario.email, dados.modalidade)
-    if dados.esporte is not None:
-        usuario = contas.definir_esporte(usuario.email, dados.esporte)
-    return UsuarioSaida.de(usuario)
+    """Atualiza os campos enviados. Para limpar período ou altura, envie `null`."""
+    campos = dados.model_dump(exclude_unset=True)
+    return UsuarioSaida.de(servicos.contas.atualizar_perfil(usuario.email, campos))
 
 
 @rotas.put("/senha", status_code=status.HTTP_204_NO_CONTENT, summary="Alterar senha")
 def alterar_senha(dados: AlterarSenhaEntrada, usuario: UsuarioDep, servicos: ServicosDep) -> None:
+    """Troca a senha (exige a atual). As outras sessões abertas são encerradas."""
     servicos.contas.alterar_senha(usuario.email, dados.senha_atual, dados.nova_senha)
 
 
@@ -45,8 +40,8 @@ def alterar_senha(dados: AlterarSenhaEntrada, usuario: UsuarioDep, servicos: Ser
 def excluir_conta(dados: ConfirmarSenhaEntrada, usuario: UsuarioDep, servicos: ServicosDep) -> None:
     """Exclui a conta (exige a senha).
 
-    Atleta: sai das seletivas em que estava inscrito. Técnico: as seletivas futuras
-    dele são canceladas e os inscritos são avisados.
+    Atleta: sai das seletivas futuras, e o primeiro da lista de espera assume a vaga.
+    Técnico: as seletivas futuras dele são canceladas e os inscritos são avisados.
     """
     servicos.contas.excluir_conta(usuario.email, dados.senha)
 
@@ -55,7 +50,7 @@ def excluir_conta(dados: ConfirmarSenhaEntrada, usuario: UsuarioDep, servicos: S
 def minhas_seletivas(
     usuario: UsuarioDep, servicos: ServicosDep, estado: EstadoDep
 ) -> list[SeletivaSaida]:
-    """Técnico: todas as seletivas que criou, inclusive encerradas e canceladas."""
+    """Todas as seletivas que o técnico criou, inclusive finalizadas e canceladas."""
     if not usuario.eh_tecnico:
         raise ErroPermissao("Apenas técnicos têm seletivas próprias.")
     agora = estado.relogio()
@@ -66,7 +61,7 @@ def minhas_seletivas(
 def minhas_inscricoes(
     usuario: UsuarioDep, servicos: ServicosDep, estado: EstadoDep
 ) -> list[SeletivaAtletaSaida]:
-    """Atleta: seletivas futuras em que está inscrito."""
+    """Todas as seletivas em que o atleta se inscreveu, com status e resultado publicado."""
     agora = estado.relogio()
     return [
         SeletivaAtletaSaida.para_atleta(s, agora, usuario.email)
@@ -74,11 +69,11 @@ def minhas_inscricoes(
     ]
 
 
-@rotas.get("/seletivas-disponiveis", summary="Seletivas disponíveis para mim (atleta)")
+@rotas.get("/seletivas-disponiveis", summary="Seletivas para mim (atleta)")
 def seletivas_disponiveis(
     usuario: UsuarioDep, servicos: ServicosDep, estado: EstadoDep
 ) -> list[SeletivaAtletaSaida]:
-    """Atleta: seletivas futuras do seu esporte e modalidade."""
+    """Seletivas futuras do esporte e da modalidade do atleta."""
     agora = estado.relogio()
     return [
         SeletivaAtletaSaida.para_atleta(s, agora, usuario.email)
